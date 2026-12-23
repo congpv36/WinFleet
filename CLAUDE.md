@@ -1,0 +1,103 @@
+# WinFleet (tên cũ OpsHub): hướng dẫn cho Claude
+
+Người dùng làm việc bằng **tiếng Việt**. Trả lời, comment trong code, chữ trên giao diện và commit message đều bằng tiếng Việt.
+
+## Dự án là gì
+
+Nền tảng **Master – Agent** bằng Node.js để tự động hóa vận hành một đội server Windows chạy phần mềm RunningWin/PlayWin cho nhiều hệ thống nhà cái.
+- **Master**: máy chủ trung tâm có giao diện web, giữ lịch, luật, dữ liệu, điều phối.
+- **Agent**: dịch vụ nhỏ cài trên từng máy khách, chủ động nối ra Master, chỉ chạy các tác vụ trong whitelist.
+- Nguồn yêu cầu là file Excel "CHI TIẾT TÁC VỤ" gồm 14 tác vụ SRS-01 đến SRS-14. Đã phân tích xong, xem `docs/01-phan-tich-tac-vu.md`.
+
+## Trạng thái hiện tại (cập nhật mục này sau mỗi giai đoạn)
+
+- **Tên hiển thị là WinFleet** (2026-12-23, người dùng chọn): giao diện "WinFleet Master", cửa sổ agent "WinFleet Agent | ...". **Không đổi** tên kỹ thuật: `%LOCALAPPDATA%\OpsHub\agent` (đổi là agent đã cài mất danh tính), `@opshub/*`, `OPSHUB_*`, tên file zip/.update, thư mục `opshub-agent`. Chữ mới trên giao diện/tài liệu dùng "WinFleet".
+
+- **Giai đoạn 0 đã xong**: khung Master/Agent/giao diện + tác vụ chỉ-đọc `net.mac.read`. `npm test` có 11 test, đều qua.
+- **Đã chạy trên Windows Server 2022** (2026-12-21): Master và Agent cùng một máy, enroll `SRV-01`, `net.mac.read` trả kết quả đúng. Chưa thử Master và Agent ở hai máy khác nhau.
+- **Agent chỉ chạy khi có lệnh `npm run agent -- run` trên terminal.** Người dùng không muốn chạy agent như Windows Service (đã thử rồi bỏ, 2026-12-21). Không đề xuất lại nếu người dùng không hỏi. Bản zip cho máy khách cũng vậy: bấm đúp `Run-Agent.bat`, cửa sổ mở thì chạy, đóng thì dừng.
+- **Chưa làm tính năng đổi MAC** (`net.mac.set`, cấp phát MAC). Người dùng sẽ báo khi cần; không tự làm hay đề xuất làm trước.
+- **Tác vụ `app.playwin.login`** (mở + đăng nhập PlayWin; PlayWin là app Electron, điều khiển qua CDP bằng playwright-core): dry-run và nhánh thất bại đã chạy thật trên máy này; nhánh thành công là **phỏng đoán**, chờ người dùng đưa tài khoản đúng để chỉnh. Thành công thì chờ giao diện chính rồi **đóng app** (người dùng yêu cầu); mọi trường hợp agent đều đóng app nó mở. Mật khẩu là tham số bí mật (`secretParams`): Master chỉ giữ trong bộ nhớ. Form trên giao diện có ô "Lưu username/password" (lưu ở `localStorage` trình duyệt, không lưu trên Master).
+- **Tác vụ `web.viva88.credit`** (đăng nhập https://www.viva88.net/b/en bằng Edge qua playwright-core, đọc "Bet Credit"/"Cash Balance" (bản tiếng Việt: "Hạn mức còn lại"/"Số dư"), đăng xuất có xác minh, đóng trình duyệt): đã chạy thật đạt trên máy này. Nhánh sai mật khẩu/captcha chưa thấy thật. Ô nhập username/password của các tác vụ đăng nhập trên khu Giao việc cấu hình ở `LOGIN_TASKS` trong `apps/master/web/src/lib/tasks.js`.
+- **Chế độ dev `OPSHUB_DEV_AUTOLOGIN=1`**: mở giao diện trên chính máy Master là tự đăng nhập (mặc định tắt). Đổi admin token/tắt chế độ dev khi dùng thật: người dùng nói "tính sau".
+- **Giao việc theo đợt** (2026-12-21): khu "Giao việc" trên giao diện soạn danh sách việc, lưu được thành mẫu trên Master (không lưu mật khẩu), giao cho **một agent rảnh** (`POST /api/batches`, agent bận/offline trả 409). Agent chạy song song tối đa 4 job, cùng loại thì lần lượt (`apps/agent/src/agent.js`). Nút "Làm mới" xóa hẳn job đã kết thúc (`POST /api/jobs/clear`). Đã kiểm thật bằng chạy thử PlayWin + Viva88 trên SRV-01.
+- **Giao diện Master làm lại bằng React + Vite + Tailwind** (2026-12-21): nguồn `apps/master/web/`, 7 trang sidebar (Tổng quan, Agent, Giao việc, Lịch sử job, Cập nhật, Nhật ký, Cài đặt), sáng/tối, bản điện thoại. `npm run master` tự build (`premaster`); `dist/` không commit. Đã kiểm bằng Edge ẩn (chạy thử, tài khoản giả).
+- **Giao diện có tiếng Việt / English** (2026-12-21), chọn ở trang **Cài đặt** (cùng Sáng/Tối/Theo hệ điều hành) hoặc nút VI | EN ở sidebar: từ điển `apps/master/web/src/i18n/vi.js` và `en.js`, dùng `useI18n()` (`t`, `fmt`, `taskTitle`, `errMsg`). Thêm chữ mới trên giao diện phải thêm khóa vào **cả hai** file (test kiểm). **Đã bỏ ô "Chạy thử" khỏi giao diện** theo yêu cầu người dùng: giao từ giao diện là chạy thật; agent/API vẫn giữ `dryRun`. Vì vậy khi tự kiểm giao diện, **không giao PlayWin/Viva88 thật**: chặn yêu cầu trong trình duyệt hoặc chỉ giao `net.mac.read`.
+- **Thu hồi agent** là loại vĩnh viễn, nằm trong menu ⋯ trang Agent (người dùng từng bấm nhầm, tưởng ngắt tạm). **Dữ liệu đã xóa sạch (2026-12-23)** theo yêu cầu người dùng để mô phỏng lại từ đầu: `data/` (Master: khóa, agent, job, mẫu, nhật ký), `agent-data/` (SRV-01), `release/`, bản zip đã giải nén và `%LOCALAPPDATA%\OpsHub`. Hiện **không có agent nào**, kể cả SRV-01; người dùng tự làm tay: chạy Master, đóng gói, cài zip agent.
+- **Đóng gói agent** (2026-12-22): `npm run pack:agent` (địa chỉ Master trong `pack.config.json` ở thư mục gốc, file này không commit; máy này đang để IP công khai của chính máy này) tạo `release/opshub-agent-v<phiên bản>.zip` (khoảng 40 MB, kèm `node.exe`); máy khách giải nén, bấm đúp `Run-Agent.bat` (lệnh `start`: lần đầu chỉ hỏi mã enroll). Danh tính bản zip ở `%LOCALAPPDATA%\OpsHub\agent`; một danh tính chỉ một agent chạy (`agent.lock`). Gói có bộ giám sát `launcher/launcher.mjs` + `versions/<v>/` + `current.json`; lệnh đóng gói tạo thêm `release/opshub-agent-<v>.update`. Đã thử thật trên máy này (PACK-TEST, đã thu hồi); **chưa thử trên server khác**.
+- **Tự cập nhật agent** (2026-12-22, từ bản 0.2.0; `AGENT_VERSION` hiện là 0.3.1): tải file `.update` lên trang **Cập nhật**, Master ký bằng khóa Ed25519 của Master, quản trị viên chọn agent; agent ngừng nhận job, chờ xong (tối đa 15 phút), tải, kiểm, thoát mã 10; bộ giám sát chạy thử bản mới 2 phút, lỗi thì quay về bản trước; agent treo quá 60 giây thì bị tắt và chạy lại. Đã thử thật (UPD-TEST 0.2.0 → 0.2.1 qua giao diện, bản 0.2.2 cố ý lỗi tự quay về; đã thu hồi). Agent chạy bằng `run` không tự cập nhật. Agent 0.1.0 cài bằng zip phải cài tay bản 0.2.0 một lần. Muốn phát hành bản mới: tăng `apps/agent/src/version.js` rồi `npm run pack:agent -- --note "..."`. **Ghi chú bản phát hành + tự dọn** (2026-12-22, người dùng chọn phương án "giữ N bản"): Master giữ `RELEASE_KEEP` (mặc định 5) bản mới nhất + bản agent chưa thu hồi còn chạy/đang là đích chưa xong, bản cũ hơn tự xóa khi tải bản mới; ghi chú nhập/sửa trên trang Cập nhật (`PUT /api/releases/:v/note`).
+- Các server PlayWin **nằm rải rác nhiều nơi**: Master sau này cần VPS; trước khi mở ra Internet phải làm TLS, bỏ chế độ dev, token mạnh. Máy này có IP công khai nhưng tường lửa chưa mở cổng 8080 và ProtonVPN đang bật; chờ người dùng đưa IP server kia để mở tường lửa riêng cho IP đó.
+- **Dòng trạng thái cửa sổ agent** (2026-12-22): thanh tiêu đề cửa sổ hiện tên máy, kết nối, việc đang chạy/cập nhật, việc cuối, phiên bản (`apps/agent/src/status.js`, `createAgent({ onStatus })`; Master gửi `name` trong `welcome`). Đã thử thật bằng `Run-Agent.bat` (TT-TEST, đã thu hồi). Agent không có giao diện riêng; người dùng chưa cần.
+- **Tên agent do Master đặt** (2026-12-23, người dùng yêu cầu): hộp thoại Thêm agent bắt nhập tên rồi mới bấm "Tạo mã"; mã enroll gắn tên (`enroll_tokens.label`), `POST /api/enroll-tokens` bắt buộc `name` (400 `invalid_agent_name`), trùng tên agent chưa thu hồi thì 409 `agent_name_taken` (lúc tạo mã và lúc enroll, không làm mất mã). Agent không hỏi tên máy nữa; tên agent gửi lên bị bỏ qua (chỉ dùng cho mã cũ chưa có tên). Master trả `name` khi enroll. Chưa có nút đổi tên agent sau khi tạo.
+- **Agent tự tìm PlayWin** (2026-12-23, bản 0.3.1, `apps/agent/src/tasks/playwin-locate.js`): cấu hình tay (`playwinExe`; sai thì báo lỗi, không tìm tiếp) → Registry gỡ cài đặt → shortcut → PlayWin đang mở → thư mục thường gặp; một lần gọi PowerShell (script cố định, ~0,5–1 giây), kiểm tên + `ProductName`. Nhiều bản: theo thứ tự ưu tiên, bản khác vào `others`. Không thấy: job `needs_human`, không mở gì. Agent gửi kết quả ở nền sau `welcome` (tin `apps`; `hello` mang kết quả lần trước vì Master chỉ chờ hello 10 giây) và sau mỗi việc PlayWin; Master lưu `agents.apps` (làm sạch), trang Agent hiện đường dẫn / "Có N bản" / "Không thấy PlayWin", Giao việc cảnh báo. Đã kiểm thật trên máy này (Registry; bản chép + shortcut tạm ra 2 bản; cấu hình sai → needs_human, không mở app). Bản 0.3.1 chưa đóng gói/đẩy lên Master; Master đang có bản thử 0.3.0 (xóa sau khi đẩy 0.3.1).
+- `npm test` có 89 test, đều qua (chạy khoảng 20 giây).
+- Master đăng nhập bằng **admin token** (không có tên đăng nhập); người dùng hay quên: nhắc là giá trị `ADMIN_TOKEN` trong lệnh chạy Master. Người dùng hay bảo "tắt"/"bật" = dừng/chạy lại Master (chế độ dev) (agent SRV-01 đã bị xóa cùng dữ liệu ngày 2026-12-23; chỉ bật agent nếu đã có).
+- Chưa đọc cấu hình RunningWin/PlayWin. Công cụ UI Automation (FlaUI hoặc agent-desktop) chưa chọn, xem `docs/03-quyet-dinh.md`.
+- Bước kế tiếp: khi có tài khoản PlayWin đúng, chạy thử và chỉnh nhận biết thành công trong `apps/agent/src/tasks/playwin-driver.js`; Viva88 còn chờ thấy thật câu lỗi sai mật khẩu/captcha (không tự thử sai mật khẩu trên tài khoản thật); giao diện mới chưa có người dùng thử thật (hỏi góp ý); tự cập nhật chưa thử trên server khác; đợt việc hiện chỉ giao cho một agent, chưa có thứ tự bắt buộc giữa các việc (chờ người dùng yêu cầu nếu cần); ngoài ra hỏi người dùng muốn làm gì; lộ trình ở `docs/04-lo-trinh.md` (bước 2 bỏ, bước 3–4 hoãn).
+
+## Lệnh thường dùng
+
+```bash
+npm install
+npm test                                      # test đầu-cuối, chạy trong ~20 giây
+ADMIN_TOKEN=x PORT=8080 npm run master        # build giao diện rồi chạy Master, giao diện ở http://localhost:8080
+npm run build:web                             # chỉ build giao diện (apps/master/web/dist)
+npm run dev:web                               # sửa giao diện có hot reload ở :5173, gọi API qua Master :8080
+OPSHUB_DEV_AUTOLOGIN=1 ADMIN_TOKEN=x PORT=8080 npm run master   # chế độ dev: mở trên chính máy Master là tự đăng nhập
+npm run agent -- enroll --master http://localhost:8080 --token <MÃ>   # tên agent đặt trên Master lúc tạo mã
+npm run agent -- run
+npm run pack:agent                            # đóng gói agent thành zip + file .update (release/); địa chỉ Master lấy từ pack.config.json (không commit, mẫu: pack.config.example.json); --version x.y.z để thử, --note "..." ghi chú bản phát hành
+```
+
+Yêu cầu Node.js >= 22.5 (Master dùng `node:sqlite`). Phụ thuộc ngoài: `ws`, `playwright-core` (agent, khóa bản 1.66.1, điều khiển PlayWin); giao diện (devDependencies của `apps/master/web`): `react`, `react-dom`, `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `lucide-react`. Hỏi người dùng trước khi thêm phụ thuộc mới.
+
+## Cấu trúc
+
+```
+packages/shared   giao thức, TASK_CATALOG (danh mục + kiểm tra tham số), ký/kiểm chữ ký Ed25519
+apps/master       src/server.js (API + WebSocket + điều phối job + phục vụ web/dist), src/db.js (SQLite)
+apps/master/web   giao diện React: src/pages (7 trang), src/components/ui (component tự viết), src/lib, src/hooks
+apps/agent        src/agent.js (kết nối, nhận job), src/state.js (hộp thư đi bền), src/tasks/ (handler whitelist),
+                  src/start.js + src/lock.js (lệnh start của bản zip, khóa một agent/danh tính), src/updater.js (tự cập nhật), src/status.js (dòng trạng thái trên tiêu đề cửa sổ),
+                  launcher/launcher.mjs (bộ giám sát của bản zip, chỉ dùng thư viện có sẵn của Node), pack/ (Run-Agent.bat, HUONG-DAN.txt)
+scripts/          pack-agent.js (đóng gói agent thành zip)
+test/e2e.test.js  test đầu-cuối, dùng card mạng giả để chạy ổn định mọi hệ điều hành; test/update.test.js tự cập nhật
+```
+
+## Nguyên tắc thiết kế (không phá vỡ nếu chưa hỏi người dùng)
+
+1. **Agent luôn là bên nối ra Master.** Máy khách không mở cổng nào.
+2. **Không có đường chạy lệnh tùy ý.** Một loại tác vụ chỉ chạy được nếu có trong `TASK_CATALOG` (shared) VÀ trong `apps/agent/src/tasks/index.js`. Master và Agent đều kiểm tra. **Ngoại lệ có chủ ý** (người dùng chấp nhận 2026-12-22): tự cập nhật agent chạy code mới do khóa Master ký, nên Master bị chiếm là chạy được code tùy ý trên agent. Không mở thêm đường nào khác; về sau tách khóa phát hành riêng (`docs/03-quyet-dinh.md`).
+3. **Job do Master ký (Ed25519)**, Agent kiểm chữ ký, đúng `agentId`, chưa hết hạn trước khi chạy.
+4. **Idempotent**: mỗi job có `jobId`; Agent lưu kết quả bền và không chạy lại job đã chạy, chỉ gửi lại kết quả (store-and-forward).
+5. **Định danh agent bằng UUID**, không bao giờ dùng MAC hay IP vì cả hai đổi mỗi ngày (SRS-01).
+6. **Tác vụ có tác động phải: chạy thử (dry-run) được, ghi xong phải đọc lại để xác minh, và trả `needs_human` khi gặp tình huống cần người** (captcha, dữ liệu bất thường).
+7. **Thao tác không hoàn tác được** (rút điểm/đóng máy SRS-09, 2Fastbet SRS-10, Emergency Lock SRS-14) bắt buộc có bước người duyệt; Emergency Lock cần 2 người.
+8. **Chạy theo đợt (canary)** khi áp dụng cho nhiều server; tự dừng nếu tỉ lệ lỗi vượt ngưỡng.
+9. Mọi dữ liệu từ agent hiển thị lên giao diện qua React (tự thoát chuỗi), không dùng `innerHTML`/`dangerouslySetInnerHTML` (chống XSS). Giữ CSP không có `unsafe-inline`.
+
+## Quy tắc làm việc
+
+- **Không chạy tác vụ có tác động lên máy hay tài khoản thật.** Chỉ dùng dữ liệu giả hoặc máy thử mà người dùng chỉ định.
+- **Không đưa mật khẩu, token, proxy, tài khoản thật vào repo**, kể cả trong test, README hay file Excel nguồn. Dùng giá trị giả.
+- Thêm tác vụ mới theo 4 bước trong `README.md` mục "Thêm một tác vụ mới" và **viết test cho nó** trong `test/`.
+- Sau khi sửa code: chạy `npm test`. Không báo "xong" nếu test chưa chạy.
+- Việc lớn (một giai đoạn mới, đổi giao thức): dùng chế độ plan, đưa kế hoạch cho người dùng duyệt trước khi sửa.
+- Cuối mỗi phiên làm việc: thêm một mục vào `docs/NHAT-KY.md` và cập nhật mục "Trạng thái hiện tại" ở trên.
+
+## Thuật ngữ (hiểu theo file nguồn; hỏi lại người dùng nếu nghi ngờ)
+
+- **Super / Master / Agent / Member**: các cấp tài khoản trong hệ thống nhà cái (Super trên cùng).
+- **WL**: thắng/thua theo ngày, theo Super. **Mốc Tím (Mốc 3)**: mức WL cần cảnh báo.
+- **Gạch mã**: các lệnh bị nhà cái hủy (Cancelled Bets). **Test**: hệ thống chạy thử trước khi chạy thật.
+- **DSTK**: danh sách tài khoản. **PMKT**: hệ thống quản lý/thống kê nội bộ. **Vsup**: người phụ trách đóng (Close) Master khi khóa khẩn cấp.
+- **Cấu hình 1 / Cấu hình 2**: hai bộ thông số của phần mềm, chọn theo tuần và thứ trong tuần; Cấu hình 2 dùng một nửa Fixed Amount (trừ Test).
+- Nhà cái/hệ thống có trong file: Viva88, Sbobet, 3in1Bet, Wbet, 2Fastbet.
+
+## Tài liệu chi tiết (đọc khi cần, không cần đọc hết mỗi phiên)
+
+- `docs/01-phan-tich-tac-vu.md`: 14 tác vụ SRS, lịch chạy, ngưỡng, điểm lệch trong file nguồn.
+- `docs/02-kien-truc.md`: kiến trúc đầy đủ, module agent, mô hình dữ liệu, workflow 11:00, bảo mật.
+- `docs/03-quyet-dinh.md`: các quyết định mặc định đã chọn và câu hỏi còn mở.
+- `docs/04-lo-trinh.md`: lộ trình, cổng giữa các giai đoạn, việc tiếp theo.
+- `docs/NHAT-KY.md`: nhật ký các phiên làm việc.

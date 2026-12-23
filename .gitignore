@@ -1,0 +1,8 @@
+node_modules/
+data/
+agent-data/
+*.log
+.DS_Store
+apps/master/web/dist/
+release/
+pack.config.json

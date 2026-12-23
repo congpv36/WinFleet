@@ -1,0 +1,4 @@
+{
+  "masterUrl": "http://IP_MASTER:8080",
+  "dataDir": "%LOCALAPPDATA%\\OpsHub\\agent"
+}

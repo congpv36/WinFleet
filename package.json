@@ -1,0 +1,27 @@
+{
+  "name": "opshub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Master - Agent tự động hóa vận hành (giai đoạn 0: khung + tác vụ net.mac.read)",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "apps/master/web"
+  ],
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "master": "node --disable-warning=ExperimentalWarning apps/master/src/index.js",
+    "premaster": "npm run build:web",
+    "build:web": "npm run build -w @opshub/master-web",
+    "dev:web": "npm run dev -w @opshub/master-web",
+    "agent": "node apps/agent/src/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\"",
+    "pack:agent": "node scripts/pack-agent.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
