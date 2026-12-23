@@ -1,0 +1,20 @@
+{
+  "name": "@opshub/master-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Giao diện quản lý của Master (React + Vite + Tailwind)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.3.1",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.5"
+  }
+}
