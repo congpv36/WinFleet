@@ -1,0 +1,11 @@
+{
+  "name": "@opshub/agent",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/agent.js",
+  "dependencies": {
+    "@opshub/shared": "*",
+    "playwright-core": "1.66.1",
+    "ws": "^8.18.0"
+  }
+}

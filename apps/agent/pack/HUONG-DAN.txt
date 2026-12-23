@@ -1,0 +1,34 @@
+WINFLEET AGENT - HƯỚNG DẪN CÀI ĐẶT
+================================
+
+1. Trước khi giải nén: chuột phải file zip -> Properties -> tích "Unblock" (nếu có) -> OK.
+   (Windows chặn file tải từ Internet; không Unblock thì có thể bị hỏi hoặc chặn khi chạy.)
+2. Giải nén ra một thư mục, ví dụ C:\WinFleet-Agent.
+3. Bấm đúp file Run-Agent.bat.
+4. Lần đầu: nhập "Mã enroll" (người quản trị đặt tên agent và tạo mã trên Master:
+   trang Agent -> Thêm agent). Không phải nhập tên máy: agent dùng tên Master đã đặt.
+   Các lần sau bấm đúp là chạy luôn.
+5. Để agent chạy thì GIỮ cửa sổ đen mở. Đóng cửa sổ (hoặc Ctrl+C) là agent dừng.
+6. Thanh tiêu đề cửa sổ là DÒNG TRẠNG THÁI, tự đổi theo thời gian thực, ví dụ:
+     WinFleet Agent | SRV-01 | Đã nối Master | Rảnh | Việc cuối: net.mac.read xong lúc 10:32 | v0.2.0
+   Gồm: tên máy trên Master, kết nối (Đã nối / Mất kết nối, đang nối lại / BỊ THU HỒI), việc đang chạy
+   hoặc đang cập nhật, việc cuối cùng và kết quả, phiên bản agent. Rê chuột lên biểu tượng trên thanh
+   tác vụ cũng thấy dòng này.
+
+Lưu ý
+- Chạy trong phiên Windows có màn hình (đăng nhập trực tiếp hoặc Remote Desktop) để agent mở được PlayWin/trình duyệt.
+- Không cần cài Node.js: đã kèm sẵn trong thư mục node\.
+- Danh tính của máy lưu ở %LOCALAPPDATA%\OpsHub\agent (ngoài thư mục giải nén).
+- TỰ CẬP NHẬT: người quản trị bấm "Cập nhật" trên Master là agent tự chờ xong việc, tải bản mới,
+  kiểm chữ ký rồi khởi động lại trong cùng cửa sổ. Không cần làm gì trên máy này; chỉ cần giữ cửa sổ mở.
+  Bản mới lỗi (không chạy được, không nối được Master) thì tự quay về bản cũ.
+- Agent bị treo thì bộ giám sát trong cửa sổ tự tắt và chạy lại agent (sau khoảng 1 phút).
+- Đừng xóa hay sửa các thư mục launcher\, versions\ và file current.json: đó là các bản agent và bản đang dùng.
+- Cài lại từ đầu: đóng agent, xóa thư mục cũ, giải nén zip mới, bấm Run-Agent.bat. Không phải đăng ký lại.
+- Báo "Agent đang chạy rồi": đã có một cửa sổ agent khác đang mở trên máy này.
+- Báo "đã bị THU HỒI": xóa thư mục %LOCALAPPDATA%\OpsHub\agent rồi chạy lại Run-Agent.bat với mã enroll mới.
+- KHÔNG chép thư mục %LOCALAPPDATA%\OpsHub\agent sang máy khác: mỗi máy phải đăng ký riêng.
+- PlayWin: agent TỰ TÌM (bộ cài trong Registry, shortcut PlayWin trên Desktop/Start Menu, thư mục X:\PlayWin...).
+  Trang Agent trên Master hiện đường dẫn tìm được hoặc "Không thấy PlayWin".
+  Chỉ khi muốn ép dùng một bản cụ thể: mở agent.config.json, thêm dòng
+  "playwinExe": "D:\\PlayWin\\PlayWin.exe"   (nhớ dấu phẩy giữa các dòng, \\ thay cho \).
