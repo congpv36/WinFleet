@@ -1,0 +1,10 @@
+{
+  "name": "@opshub/master",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/server.js",
+  "dependencies": {
+    "@opshub/shared": "*",
+    "ws": "^8.18.0"
+  }
+}
