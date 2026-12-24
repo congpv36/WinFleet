@@ -6,7 +6,7 @@ import { Badge, Button, Card, EmptyState, Select, SkeletonRows } from '../compon
 import { useI18n } from '../i18n/index.jsx';
 
 const TH = 'px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400';
-const TONE = { revoke: 'red', clear: 'red', delete: 'red', create: 'blue', enroll: 'green', connect: 'green', disconnect: 'gray', result: 'gray', update: 'blue' };
+const TONE = { revoke: 'red', clear: 'red', delete: 'red', create: 'blue', enroll: 'green', connect: 'green', disconnect: 'gray', result: 'gray', update: 'blue', health_error: 'red', health_ok: 'green', crash: 'red', offline_long: 'amber' };
 const toneOf = (action) => TONE[action.split('.').pop()] ?? 'gray';
 const isUuid = (v) => typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v);
 
@@ -45,6 +45,11 @@ export function AuditPage({ state }) {
         if (k === 'agentId' && names.get(v)) return `${t('audit.dAgent')}: ${names.get(v)}`;
         if (k === 'type' && tasks[v]) return `${t('audit.dTask')}: ${taskTitle(v, tasks[v].title)}`;
         if (k === 'steps' && Array.isArray(v)) return `${t('audit.dSteps')}: ${v.map((x) => taskTitle(x, tasks[x]?.title)).join(', ')}`;
+        // Sức khỏe máy / agent sập: đổi mã mục kiểm thành tên, thời điểm thành giờ.
+        if (k === 'errors' && Array.isArray(v)) return v.map((e) => `${t(`health.check.${e?.id}`)}${e?.value ? ` (${e.value})` : ''}`).join(', ');
+        if (k === 'fixed' && Array.isArray(v)) return `${t('audit.dFixed')}: ${v.map((id) => t(`health.check.${id}`)).join(', ')}`;
+        if (k === 'at' && Number.isFinite(v)) return fmt.dateTime(v);
+        if (k === 'minutes' && Number.isFinite(v)) return t('audit.dOffline', { n: v });
         if (isUuid(v)) return `${k}: ${v.slice(0, 8)}`;
         return `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`;
       })
@@ -93,7 +98,9 @@ export function AuditPage({ state }) {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {shown.map((r) => {
                   const text = detailText(r.detail);
-                  const actor = names.get(r.actor) ?? (isUuid(r.actor) ? r.actor.slice(0, 8) : r.actor);
+                  // Sự kiện của agent ghi người làm là 'agent:<mã>': đổi thành tên agent.
+                  const actorId = r.actor?.startsWith('agent:') ? r.actor.slice(6) : r.actor;
+                  const actor = names.get(actorId) ?? (isUuid(actorId) ? actorId.slice(0, 8) : r.actor);
                   return (
                     <tr key={r.id}>
                       <td className="px-4 py-2.5 whitespace-nowrap text-slate-600 tabular-nums dark:text-slate-400">{fmt.dateTime(r.ts)}</td>

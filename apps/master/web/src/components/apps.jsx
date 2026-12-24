@@ -1,3 +1,4 @@
+// Kết quả agent tự tìm ứng dụng trên máy: PlayWin và trình duyệt (Edge/Chrome).
 import { Badge } from './ui/index.js';
 import { useI18n } from '../i18n/index.jsx';
 
@@ -31,5 +32,34 @@ export function PlaywinInfo({ agent }) {
         </span>
       )}
     </div>
+  );
+}
+
+/** Agent có báo kết quả tự tìm trình duyệt không (agent cũ hoặc không có tác vụ web thì không). */
+export const hasBrowserInfo = (a) => !!a?.browser && a.capabilities?.includes('web.viva88.credit');
+/** Agent đã báo là máy không có trình duyệt dùng được. */
+export const browserMissing = (a) => hasBrowserInfo(a) && !a.browser.channel;
+
+/** Dòng nhỏ dưới tên máy: trình duyệt agent sẽ dùng cho việc web, hoặc "Không có trình duyệt". */
+export function BrowserInfo({ agent }) {
+  const { t } = useI18n();
+  if (!hasBrowserInfo(agent)) return null;
+  const b = agent.browser;
+  if (!b.channel) {
+    return (
+      <div className="mt-1" title={b.error || ''}>
+        <Badge tone="amber">{t('browser.missing')}</Badge>
+      </div>
+    );
+  }
+  const name = (c) => t(`browser.name.${c}`);
+  const others = (b.others ?? []).map((o) => `${name(o.channel)} ${o.version || ''}`.trim());
+  const title = [b.path, b.source === 'config' ? t('browser.fromConfig') : '', others.length ? t('browser.alsoHas', { list: others.join(', ') }) : '']
+    .filter(Boolean)
+    .join('\n');
+  return (
+    <p className="max-w-xs truncate font-mono text-[11px] text-slate-500 dark:text-slate-400" title={title}>
+      {t('browser.found', { name: name(b.channel), version: b.version || '' }).trim()}
+    </p>
   );
 }

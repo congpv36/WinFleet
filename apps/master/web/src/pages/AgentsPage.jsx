@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Copy, Plus, Send, Server, ShieldOff } from 'lucide-react';
+import { Activity, Copy, Plus, Send, Server, ShieldOff } from 'lucide-react';
 import { api } from '../api.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { AgentStatusBadge } from '../components/status.jsx';
-import { PlaywinInfo } from '../components/playwin.jsx';
+import { BrowserInfo, PlaywinInfo } from '../components/apps.jsx';
+import { HealthBadge, HealthDialog, useHealthDialog } from '../components/health.jsx';
 import { Button, Card, Checkbox, ConfirmDialog, EmptyState, Menu, SkeletonRows, Tag, useToast } from '../components/ui/index.js';
 import { useI18n } from '../i18n/index.jsx';
 import { cmpVersion } from '../lib/labels.js';
@@ -19,6 +20,7 @@ export function AgentsPage({ state, navigate, refresh }) {
   const [busy, setBusy] = useState(false);
   // Agent đã thu hồi không dùng lại được: mặc định ẩn để danh sách gọn, không lẫn tên trùng.
   const [showRevoked, setShowRevoked] = useState(false);
+  const healthDlg = useHealthDialog();
   const all = state?.agents ?? [];
   const revokedCount = all.filter((a) => a.revoked).length;
   const agents = showRevoked ? all : all.filter((a) => !a.revoked);
@@ -120,9 +122,11 @@ export function AgentsPage({ state, navigate, refresh }) {
                       <p className="text-slate-700 dark:text-slate-300">{a.hostname || '—'}</p>
                       <p className="text-xs text-slate-500 dark:text-slate-400">{a.platform || '—'}</p>
                       {!a.revoked && <PlaywinInfo agent={a} />}
+                      {!a.revoked && <BrowserInfo agent={a} />}
                     </td>
                     <td className="px-4 py-3 align-top">
                       <AgentStatusBadge agent={a} />
+                      <HealthBadge agent={a} serverTime={state.serverTime} onOpen={healthDlg.open} />
                     </td>
                     <td className="px-4 py-3 align-top whitespace-nowrap text-slate-600 dark:text-slate-400">{fmt.ago(a.lastSeen, state.serverTime)}</td>
                     <td className="px-4 py-3 align-top">
@@ -142,6 +146,7 @@ export function AgentsPage({ state, navigate, refresh }) {
                         <Menu
                           label={t('agents.more', { name: a.name })}
                           items={[
+                            ...(a.revoked ? [] : [{ label: t('health.menuItem'), icon: Activity, onSelect: () => healthDlg.open(a) }]),
                             { label: t('agents.copyId'), icon: Copy, onSelect: () => copyId(a) },
                             ...(a.revoked
                               ? []
@@ -162,6 +167,7 @@ export function AgentsPage({ state, navigate, refresh }) {
       </Card>
 
       <EnrollDialog open={enrollOpen} onClose={() => setEnrollOpen(false)} />
+      <HealthDialog agent={all.find((a) => a.id === healthDlg.agentId)} serverTime={state?.serverTime} onClose={healthDlg.close} />
       <ConfirmDialog
         open={!!revoking}
         danger

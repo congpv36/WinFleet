@@ -2,6 +2,30 @@
 
 Thêm mục mới **ở đầu** file sau mỗi phiên: làm gì, kết quả, quyết định mới, việc dở dang.
 
+
+## 2026-12-24 (tiếp): agent tự kiểm sức khỏe máy (bản 0.4.0)
+
+- Người dùng: các máy server cấu hình ngẫu nhiên, cần nhìn tổng quan các trường hợp ẩn, có vấn đề thì báo lỗi để người vào kiểm. Đã đề xuất 6 mục, người dùng duyệt kế hoạch chi tiết.
+- **Lỗi nghiêm trọng phát hiện khi khảo sát**: agent gặp lỗi không bắt được thì Node thoát mã 1, bộ giám sát coi mã 1 là lỗi cấu hình nên **không chạy lại**: agent chết hẳn. Sửa: bắt `uncaughtException`/`unhandledRejection`, ghi `last-crash.json`, thoát **mã 4**. Bộ giám sát cũ (không tự cập nhật) cũng chạy lại mã 4, nên máy đã cài được sửa khi lên 0.4.0.
+- `apps/agent/src/health.js`: đồng hồ, ổ đĩa, quyền ghi, `state.json`, phiên Windows (tasklist: số phiên + LogonUI cùng phiên), RAM, Windows, PlayWin/trình duyệt, sập gần đây. Gửi tin `health` khi kết quả đổi. `crash.js`: ghi/đọc/đánh dấu đã gửi lý do sập.
+- Kiểm trước job (`preflight`): đĩa < 300 MB, không ghi được, việc `needsDesktop` ở phiên dịch vụ → `needs_human`. **Khác kế hoạch**: màn hình khóa chỉ cảnh báo, không chặn (CDP thường vẫn chạy khi khóa; chặn thì hỏng các server RDP đã ngắt kết nối). Ghi vào `docs/03-quyet-dinh.md` để đổi nếu thấy thật việc lỗi khi khóa.
+- Lệch giờ: hạn job so theo giờ Master. `state.json` hỏng: giữ thành `state.corrupt-*.json`, báo Lỗi; ghi lỗi không làm sập agent.
+- Bộ giám sát: ghi lý do thay khi agent treo/thoát mã lạ (agent báo thư mục danh tính qua IPC `data-dir`); sập 5 lần/10 phút thì nghỉ 5 phút. `Run-Agent.bat`: gợi ý theo mã thoát (không dùng `goto` vì file đuôi LF).
+- Master: cột `health`, `last_crash`, `offline_alert`; tin `health`, `crash`; nhật ký `agent.health_error`/`health_ok`/`crash`/`offline_long` (chỉ khi chuyển trạng thái). Giao diện: `components/health.jsx` (nhãn "N lỗi máy"/"N cảnh báo", hộp thoại chi tiết, "chưa từng kết nối", "mất kết nối lâu"), thẻ Tổng quan "Máy cần kiểm tra", cảnh báo đỏ ở Giao việc; Nhật ký hiện tên agent thay vì `agent:<mã>`.
+- `AGENT_VERSION` 0.4.0. `npm test` 115/115 (thêm `test/health.test.js` 17 test, 1 test bộ giám sát).
+- Kiểm thật: Master tạm 8099 + 4 agent `run`: bình thường (không nhãn), lệch giờ +2 giờ bằng biến test (báo "nhanh 2.0 giờ", `net.mac.read` vẫn ok), `state.json` hỏng (giữ file, Lỗi đỏ), giả sập (thoát mã 4, lần chạy sau báo Master), 1 agent không chạy ("chưa từng kết nối"). Giao diện kiểm bằng Edge ẩn, không giao việc thật. Đã tắt và xóa hết.
+- Chưa làm: đóng gói/đẩy 0.4.0; cảnh báo ra ngoài (Telegram); chỉnh ngưỡng trên giao diện.
+
+## 2026-12-24: agent tự tìm trình duyệt (bản 0.3.2)
+
+- Người dùng hỏi: giao PlayWin cho máy chưa cài PlayWin, hay giao Viva88 cho máy chưa có trình duyệt thì sao. PlayWin đã xử lý (0.3.1). Trình duyệt: thử thật thì agent không treo, nhưng trả `fail` với câu lỗi tiếng Anh của playwright, Master không biết trước, không thử Chrome. Người dùng chọn làm như PlayWin.
+- `apps/agent/src/tasks/browser-locate.js`: cấu hình tay → Edge → Chrome, đúng các thư mục playwright-core tìm; phiên bản từ tên thư mục con (lấy số lớn nhất, Edge có thể có 2 thư mục khi chờ cập nhật).
+- `web.viva88.credit`: không có trình duyệt thì `needs_human` (câu tiếng Việt), không mở gì; kết quả có `browser`, `browserVersion`.
+- Master: `apps.browser` làm sạch (`cleanBrowserInfo`), **gộp** với dữ liệu cũ (`saveApps`) để tin chỉ có trình duyệt không xóa PlayWin. Giao diện: `components/apps.jsx` (đổi tên từ `playwin.jsx`), dòng trình duyệt ở trang Agent, cảnh báo ở Giao việc.
+- `AGENT_VERSION` 0.3.2. `npm test` 97/97 (thêm `test/browser-locate.test.js`, test Viva88, test Master).
+- Kiểm thật: máy này có Edge 159.0.4402.78 + Chrome 159; cấu hình `firefox` → `needs_human` ngay, không mở trình duyệt; Master tạm 8099 + 2 agent `run`: giao diện đúng (Edge ẩn, chặn giao việc thật).
+- Git: người dùng xóa .git cũ; đã `git init` lại (nhánh `main`), 7 commit theo từng phần, remote `https://github.com/congpv36/WinFleet.git`. Push đầu bị 403 (thông tin đăng nhập không có quyền ghi), người dùng tự xử lý rồi đẩy được. Repo lúc tạo là công khai: đã khuyên chuyển Private.
+
 ## 2026-12-23 (tiếp 3): đổi tên hiển thị thành WinFleet
 
 - Người dùng hỏi tên dự án nếu đặt lại; chọn **WinFleet** (đội máy Windows chạy PlayWin/RunningWin) và chỉ đổi tên hiển thị, giữ đường dẫn danh tính.

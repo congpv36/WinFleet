@@ -316,6 +316,22 @@ test('agent báo kết quả tự tìm PlayWin: Master làm sạch, lưu, hiện
   });
   assert.equal(a3.playwin.error, 'Không tìm thấy PlayWin (giả)');
   assert.deepEqual(a3.playwin.others, []);
+  // Tin chỉ có trình duyệt: gộp, không làm mất thông tin PlayWin; làm sạch trình duyệt.
+  ws.send(JSON.stringify({ t: 'apps', apps: { browser: { channel: 'msedge', path: 'C:\\Edge\\msedge.exe', version: '159.0.4402.78', source: 'auto', others: [{ channel: 'chrome', version: '1' }, { channel: 'firefox' }] } } }));
+  const a4 = await waitFor(async () => {
+    const a = await agentRow(cfg.agentId);
+    return a.browser ? a : null;
+  });
+  assert.equal(a4.browser.channel, 'msedge');
+  assert.deepEqual(a4.browser.others.map((o) => o.channel), ['chrome'], 'channel lạ bị bỏ');
+  assert.equal(a4.playwin.error, 'Không tìm thấy PlayWin (giả)', 'thông tin PlayWin vẫn còn');
+  ws.send(JSON.stringify({ t: 'apps', apps: { browser: { channel: 'firefox', error: 'Máy chưa cài (giả)' } } }));
+  const a5 = await waitFor(async () => {
+    const a = await agentRow(cfg.agentId);
+    return a.browser && !a.browser.channel ? a : null;
+  });
+  assert.equal(a5.browser.error, 'Máy chưa cài (giả)');
+
   // Dữ liệu sai dạng không ghi đè.
   ws.send(JSON.stringify({ t: 'apps', apps: 'rac' }));
   ws.send(JSON.stringify({ t: 'apps', apps: { playwin: [1, 2] } }));

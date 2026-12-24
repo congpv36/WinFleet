@@ -26,6 +26,8 @@ const MAIN_SCREEN_TIMEOUT_MS = 10_000;
  */
 export const playwinLogin = {
   type: 'app.playwin.login',
+  // Mở cửa sổ app: cần phiên Windows có màn hình (agent kiểm trước khi chạy).
+  needsDesktop: true,
   timeoutMs: LAUNCH_TIMEOUT_MS + FORM_TIMEOUT_MS + OUTCOME_TIMEOUT_MS + MAIN_SCREEN_TIMEOUT_MS + 20_000,
 
   async run(params, ctx = {}) {

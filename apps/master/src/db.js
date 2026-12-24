@@ -101,7 +101,7 @@ export function openDb(dir) {
   db.exec('CREATE INDEX IF NOT EXISTS jobs_batch ON jobs(batch_id)');
   // Nâng cấp DB đã có: cột theo dõi tự cập nhật của agent.
   const agentCols = db.prepare('PRAGMA table_info(agents)').all().map((c) => c.name);
-  for (const [col, type] of [['target_version', 'TEXT'], ['update_state', 'TEXT'], ['update_error', 'TEXT'], ['update_at', 'INTEGER'], ['apps', 'TEXT']]) {
+  for (const [col, type] of [['target_version', 'TEXT'], ['update_state', 'TEXT'], ['update_error', 'TEXT'], ['update_at', 'INTEGER'], ['apps', 'TEXT'], ['health', 'TEXT'], ['last_crash', 'TEXT'], ['offline_alert', 'INTEGER']]) {
     if (!agentCols.includes(col)) db.exec(`ALTER TABLE agents ADD COLUMN ${col} ${type}`);
   }
   // Nâng cấp DB đã có: ghi chú bản phát hành.

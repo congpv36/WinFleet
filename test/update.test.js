@@ -581,6 +581,43 @@ test('bộ giám sát: chết bất thường thì chạy lại; mã 1, 3 (lỗi
   assert.match(e.out, /Không tìm thấy bản agent/);
 });
 
+test('bộ giám sát: agent sập (mã 4) thì chạy lại; thoát mã lạ thì ghi last-crash.json thay agent; sập liên tục thì nghỉ', async () => {
+  // Mã 4: agent đã tự ghi lý do -> bộ giám sát chạy lại, không ghi đè.
+  const dataDir = mkdtemp('launch-data');
+  const D = JSON.stringify(dataDir);
+  const sap4 = fakeInstall(
+    [['1.0.0', `send({ t: 'data-dir', dir: ${D} }); if (runs() > 1) { ${CONNECT_THEN_EXIT0} } else { fs.writeFileSync(path.join(${D}, 'last-crash.json'), JSON.stringify({ at: Date.now(), message: 'agent tự ghi' })); setTimeout(() => process.exit(4), 100); }`]],
+    { version: '1.0.0', previous: null },
+  );
+  const r4 = await runLauncher(sap4);
+  assert.equal(r4.code, 0, r4.out);
+  assert.equal(r4.runs.length, 2, 'mã 4 được chạy lại');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'last-crash.json'), 'utf8')).message, 'agent tự ghi');
+
+  // Mã lạ (không kịp ghi lý do): bộ giám sát ghi thay vào thư mục agent đã báo.
+  const dataDir2 = mkdtemp('launch-data');
+  const D2 = JSON.stringify(dataDir2);
+  const sap7 = fakeInstall([['1.0.0', `send({ t: 'data-dir', dir: ${D2} }); if (runs() > 1) { ${CONNECT_THEN_EXIT0} } else { setTimeout(() => process.exit(7), 100); }`]], {
+    version: '1.0.0',
+    previous: null,
+  });
+  const r7 = await runLauncher(sap7);
+  assert.equal(r7.code, 0, r7.out);
+  const c = JSON.parse(fs.readFileSync(path.join(dataDir2, 'last-crash.json'), 'utf8'));
+  assert.equal(c.kind, 'launcher');
+  assert.match(c.message, /mã 7/);
+  assert.equal(c.version, '1.0.0');
+
+  // Sập 5 lần trong khoảng theo dõi: nghỉ lâu hơn (ở đây 1,5 giây) rồi mới chạy lại.
+  const loop = fakeInstall([['1.0.0', `if (runs() > 5) { ${CONNECT_THEN_EXIT0} } else { process.exit(4); }`]], { version: '1.0.0', previous: null });
+  const t0 = Date.now();
+  const rl = await runLauncher(loop, { OPSHUB_LAUNCHER_CRASH_PAUSE_MS: '1500' });
+  assert.equal(rl.code, 0, rl.out);
+  assert.equal(rl.runs.length, 6);
+  assert.match(rl.out, /sập 5 lần/);
+  assert.ok(Date.now() - t0 >= 1500, 'có nghỉ');
+});
+
 // ---------------- Đầu-cuối với gói thật ----------------
 
 test('đầu-cuối: gói thật 3.0.0 chạy qua bộ giám sát, tải lên bản 3.0.1, chỉ định cập nhật, agent tự đổi sang 3.0.1', async () => {

@@ -75,11 +75,59 @@ function cleanAppInfo(a) {
     error: a.path ? null : cleanText(a.error, 300) || null,
   };
 }
+const BROWSER_CHANNELS = ['msedge', 'chrome'];
+/** Làm sạch kết quả agent tự tìm trình duyệt (Edge/Chrome). Sai dạng thì null. */
+function cleanBrowserInfo(b) {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
+  const one = (x) => ({
+    channel: BROWSER_CHANNELS.includes(x?.channel) ? x.channel : null,
+    path: cleanText(x?.path, 260) || null,
+    version: cleanText(x?.version, 32) || null,
+  });
+  const main = one(b);
+  return {
+    ...main,
+    source: ['config', 'auto'].includes(b.source) ? b.source : null,
+    others: (Array.isArray(b.others) ? b.others : []).slice(0, 3).map(one).filter((o) => o.channel),
+    error: main.channel ? null : cleanText(b.error, 300) || null,
+  };
+}
 export function cleanApps(apps) {
   if (!apps || typeof apps !== 'object' || Array.isArray(apps)) return null;
+  const out = {};
   const playwin = cleanAppInfo(apps.playwin);
-  return playwin ? { playwin } : null;
+  if (playwin) out.playwin = playwin;
+  const browser = cleanBrowserInfo(apps.browser);
+  if (browser) out.browser = browser;
+  return Object.keys(out).length ? out : null;
 }
+
+const HEALTH_IDS = ['clock', 'disk', 'write', 'state', 'session', 'memory', 'os', 'playwin', 'browser', 'crash'];
+const HEALTH_LEVELS = ['ok', 'warn', 'error'];
+/** Làm sạch kết quả agent tự kiểm sức khỏe: chỉ giữ mục/mức biết trước, cắt độ dài. Sai dạng thì null. */
+export function cleanHealth(h) {
+  if (!h || typeof h !== 'object' || Array.isArray(h) || !Array.isArray(h.checks)) return null;
+  const seen = new Set();
+  const checks = [];
+  for (const c of h.checks.slice(0, 20)) {
+    if (!c || !HEALTH_IDS.includes(c.id) || !HEALTH_LEVELS.includes(c.level) || seen.has(c.id)) continue;
+    seen.add(c.id);
+    checks.push({ id: c.id, level: c.level, value: cleanText(c.value, 64) || null, msg: cleanText(c.msg, 300) || null });
+  }
+  return { at: Number.isFinite(h.at) ? h.at : null, checks };
+}
+/** Làm sạch báo cáo agent sập. Sai dạng thì null. */
+export function cleanCrash(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c) || !Number.isFinite(c.at)) return null;
+  return {
+    at: c.at,
+    version: cleanText(c.version, 32) || null,
+    kind: ['uncaughtException', 'unhandledRejection', 'launcher'].includes(c.kind) ? c.kind : null,
+    message: cleanText(c.message, 300) || null,
+    where: cleanText(c.where, 200) || null,
+  };
+}
+const healthErrors = (h) => (h?.checks ?? []).filter((c) => c.level === 'error').map((c) => c.id);
 
 const cleanText = (s, max = 64) =>
   String(s ?? '')
@@ -94,6 +142,7 @@ export function createMaster(opts = {}) {
     dataDir: './data',
     heartbeatMs: 30_000,
     sweepMs: 10_000,
+    offlineAlertMs: 30 * 60_000, // agent mất kết nối quá lâu chừng này thì ghi nhật ký
     defaultJobTtlSec: 300,
     webDir: WEB_DIR,
     releaseKeep: 5,
@@ -105,6 +154,7 @@ export function createMaster(opts = {}) {
   if (!cfg.adminToken) throw new Error('adminToken là bắt buộc');
   const log = opts.log ?? ((...a) => console.log(new Date().toISOString(), ...a));
   const adminHash = sha256(cfg.adminToken);
+  const startedAt = Date.now();
 
   const db = openDb(cfg.dataDir);
   const st = {
@@ -136,6 +186,13 @@ export function createMaster(opts = {}) {
     ),
     agentTouch: db.prepare('UPDATE agents SET last_seen = ? WHERE id = ?'),
     agentSetApps: db.prepare('UPDATE agents SET apps = ? WHERE id = ?'),
+    agentSetHealth: db.prepare('UPDATE agents SET health = ? WHERE id = ?'),
+    agentSetCrash: db.prepare('UPDATE agents SET last_crash = ? WHERE id = ?'),
+    agentSetOfflineAlert: db.prepare('UPDATE agents SET offline_alert = ? WHERE id = ?'),
+    // Agent chưa thu hồi, đã từng nối, chưa cảnh báo offline: ứng viên cho cảnh báo "mất kết nối lâu".
+    agentOfflineCandidates: db.prepare(
+      'SELECT id, name, last_seen FROM agents WHERE revoked = 0 AND offline_alert IS NULL AND last_seen IS NOT NULL AND last_seen < ?',
+    ),
     agentRevoke: db.prepare('UPDATE agents SET revoked = 1 WHERE id = ?'),
     agentSetTarget: db.prepare(
       "UPDATE agents SET target_version = ?, update_state = 'pending', update_error = NULL, update_at = ? WHERE id = ?",
@@ -342,7 +399,8 @@ export function createMaster(opts = {}) {
         );
         // Agent từ 0.3.1 gửi kèm kết quả tự tìm ứng dụng (PlayWin); agent cũ không gửi thì giữ nguyên.
         const apps = cleanApps(msg.apps);
-        if (apps) st.agentSetApps.run(JSON.stringify(apps), agentId);
+        if (apps) saveApps(agentId, apps);
+        st.agentSetOfflineAlert.run(null, agentId); // nối lại: lần mất kết nối lâu sau sẽ cảnh báo lại
         audit(`agent:${agentId}`, 'agent.connect', { version: cleanText(msg.version, 32) });
         ws.send(
           // name: tên agent trên Master, agent hiện trên dòng trạng thái (tiêu đề cửa sổ).
@@ -403,7 +461,46 @@ export function createMaster(opts = {}) {
         }
         case 'apps': {
           const apps = cleanApps(msg.apps);
-          if (apps) st.agentSetApps.run(JSON.stringify(apps), agentId);
+          if (apps) saveApps(agentId, apps);
+          break;
+        }
+        case 'health': {
+          // Agent từ 0.4.0 tự kiểm sức khỏe máy. Nhật ký chỉ ghi khi chuyển sang có lỗi / hết lỗi.
+          const h = cleanHealth(msg.health);
+          if (!h) break;
+          const row = st.agentGet.get(agentId);
+          let old = null;
+          try {
+            old = row?.health ? JSON.parse(row.health) : null;
+          } catch {
+            old = null;
+          }
+          st.agentSetHealth.run(JSON.stringify(h), agentId);
+          const before = healthErrors(old);
+          const now = healthErrors(h);
+          if (now.length && now.join() !== before.join()) {
+            const errors = h.checks.filter((c) => c.level === 'error').map((c) => ({ id: c.id, value: c.value, msg: c.msg }));
+            audit(`agent:${agentId}`, 'agent.health_error', { errors });
+            log(`Agent ${row?.name}: máy có lỗi ${now.join(', ')}`);
+          } else if (!now.length && before.length) {
+            audit(`agent:${agentId}`, 'agent.health_ok', { fixed: before });
+          }
+          break;
+        }
+        case 'crash': {
+          const c = cleanCrash(msg.crash);
+          if (!c) break;
+          const row = st.agentGet.get(agentId);
+          let old = null;
+          try {
+            old = row?.last_crash ? JSON.parse(row.last_crash) : null;
+          } catch {
+            old = null;
+          }
+          if (old?.at === c.at) break; // gửi lại cùng một lần sập
+          st.agentSetCrash.run(JSON.stringify(c), agentId);
+          audit(`agent:${agentId}`, 'agent.crash', c);
+          log(`Agent ${row?.name} đã sập lúc ${new Date(c.at).toLocaleString('vi-VN')}: ${c.message}`);
           break;
         }
         default:
@@ -493,6 +590,18 @@ export function createMaster(opts = {}) {
   }
 
   /** agentId -> số job đang dở (queued/sent/running chưa hết hạn). */
+  /** Gộp kết quả tìm ứng dụng mới vào cái đã lưu (tin chỉ có trình duyệt không xóa thông tin PlayWin). */
+  function saveApps(agentId, apps) {
+    const row = st.agentGet.get(agentId);
+    let old = {};
+    try {
+      old = row?.apps ? JSON.parse(row.apps) : {};
+    } catch {
+      old = {};
+    }
+    st.agentSetApps.run(JSON.stringify({ ...old, ...apps }), agentId);
+  }
+
   const activeJobsMap = () => new Map(st.jobActiveByAgent.all(Date.now()).map((r) => [r.agent_id, r.n]));
 
   const agentView = (row, active = activeJobsMap()) => ({
@@ -516,6 +625,12 @@ export function createMaster(opts = {}) {
     updateAt: row.update_at ?? null,
     // Kết quả agent tự tìm PlayWin: { path, source, version, others[], error } hoặc null (agent cũ).
     playwin: (row.apps ? JSON.parse(row.apps).playwin : null) ?? null,
+    // Kết quả agent tự tìm trình duyệt (Edge/Chrome): { channel, path, version, source, others[], error } hoặc null.
+    browser: (row.apps ? JSON.parse(row.apps).browser : null) ?? null,
+    // Agent tự kiểm sức khỏe máy (từ 0.4.0): { at, checks: [{ id, level, value, msg }] } hoặc null.
+    health: row.health ? JSON.parse(row.health) : null,
+    // Lần sập gần nhất agent báo: { at, version, kind, message, where } hoặc null.
+    lastCrash: row.last_crash ? JSON.parse(row.last_crash) : null,
   });
 
   const releaseView = (row) => ({
@@ -987,6 +1102,13 @@ export function createMaster(opts = {}) {
     }
     for (const [, c] of conns) {
       if (now - c.lastMsg > cfg.heartbeatMs * 3) c.ws.terminate(); // 3 nhịp mất liên lạc = offline
+    }
+    // Agent mất kết nối lâu: ghi nhật ký một lần. Tính từ lúc Master chạy (Master vừa bật lại thì chờ agent nối lại đã).
+    for (const a of st.agentOfflineCandidates.all(now - cfg.offlineAlertMs)) {
+      if (conns.has(a.id) || now - Math.max(a.last_seen, startedAt) < cfg.offlineAlertMs) continue;
+      st.agentSetOfflineAlert.run(now, a.id);
+      audit(`agent:${a.id}`, 'agent.offline_long', { minutes: Math.round((now - a.last_seen) / 60_000) });
+      log(`Agent ${a.name} mất kết nối quá ${Math.round(cfg.offlineAlertMs / 60_000)} phút`);
     }
   }
 

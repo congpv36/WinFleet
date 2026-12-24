@@ -32,12 +32,16 @@ function workText(s) {
 
 /**
  * Trạng thái -> một dòng. s = { name, version, conn: 'connecting'|'connected'|'reconnecting', attempt, closeCode,
- * running: [loại việc], queued, update: {version, state}|null, lastJob: {type, status, at}|null }.
+ * running: [loại việc], queued, update: {version, state}|null, lastJob: {type, status, at}|null,
+ * health: {errors, warns}|null }.
  */
 export function formatStatus(s) {
   const parts = ['WinFleet Agent'];
   if (s.name) parts.push(s.name);
   parts.push(connText(s), workText(s));
+  // Tự kiểm sức khỏe máy có vấn đề: nhắc ngay trên tiêu đề (chi tiết xem trên trang Agent của Master).
+  if (s.health?.errors) parts.push(`⚠ Máy có ${s.health.errors} lỗi`);
+  else if (s.health?.warns) parts.push(`⚠ ${s.health.warns} cảnh báo`);
   if (s.lastJob) parts.push(`Việc cuối: ${s.lastJob.type} ${RESULT[s.lastJob.status] ?? s.lastJob.status} lúc ${hhmm(s.lastJob.at)}`);
   if (s.version) parts.push(`v${s.version}`);
   return parts.join(' | ');

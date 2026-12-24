@@ -3,6 +3,8 @@
 //  - Agent im lặng quá lâu (treo cứng) -> tắt cả cây tiến trình (kể cả trình duyệt/PlayWin agent mở) rồi chạy lại.
 //  - Agent thoát mã 10 (đã tải + kiểm xong bản mới) -> đổi sang bản mới, chạy thử. Bản mới không kết nối được
 //    Master trong thời gian thử, hoặc chết liên tục -> quay về bản trước, ghi bản lỗi vào bad-versions.json.
+//  - Agent sập (mã 4, đã tự ghi lý do) hoặc thoát mã lạ -> chạy lại, giãn cách tăng dần; sập liên tục thì nghỉ lâu hơn.
+//    Agent không kịp ghi lý do (treo, mã lạ) thì bộ giám sát ghi last-crash.json thay, để agent báo Master.
 //  - Người dùng dừng (Ctrl+C, đóng cửa sổ) hoặc lỗi cấu hình/đăng ký -> thoát theo, không chạy lại.
 // Agent vẫn chỉ chạy khi cửa sổ đang mở: đây không phải Windows Service.
 import { spawn, spawnSync } from 'node:child_process';
@@ -11,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const EXIT_UPDATE = 10;
+const EXIT_CRASH = 4; // agent sập vì lỗi không lường trước, đã tự ghi lý do (từ bản 0.4.0): chạy lại
 const EXIT_NO_RESTART = new Set([0, 1, 2, 3]); // dừng thường / lỗi cấu hình / lỗi đăng ký / đã có agent khác chạy
 const num = (name, def) => {
   const v = Number(process.env[name]);
@@ -23,6 +26,10 @@ const T = {
   backoffMaxMs: num('OPSHUB_LAUNCHER_BACKOFF_MAX_MS', 60_000),
   stableMs: num('OPSHUB_LAUNCHER_STABLE_MS', 60_000), // chạy ổn lâu chừng này thì reset giãn cách
   trialCrashes: 3,
+  // Sập liên tục: quá crashLoopCount lần trong crashLoopWindowMs thì nghỉ crashPauseMs rồi mới chạy lại.
+  crashLoopCount: 5,
+  crashLoopWindowMs: num('OPSHUB_LAUNCHER_CRASH_WINDOW_MS', 10 * 60_000),
+  crashPauseMs: num('OPSHUB_LAUNCHER_CRASH_PAUSE_MS', 5 * 60_000),
 };
 
 const args = process.argv.slice(2);
@@ -116,6 +123,28 @@ let backoff = T.backoffMinMs;
 let trialCrashes = 0;
 let rollbackInfo = null; // { from, reason } báo cho agent bản cũ gửi Master
 let pendingUpdate = null;
+let dataDir = null; // thư mục danh tính, agent báo qua IPC (từ 0.4.0)
+let crashTimes = [];
+
+/**
+ * Agent chết mà không tự ghi được lý do (treo bị tắt, thoát mã lạ): ghi last-crash.json thay để lần nối sau
+ * agent báo Master. Đã có lần sập agent tự ghi sau lúc bắt đầu chạy thì giữ nguyên.
+ */
+function noteCrash(startedAt, version, message) {
+  if (!dataDir) return;
+  const file = path.join(dataDir, 'last-crash.json');
+  try {
+    const old = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (Number(old?.at) >= startedAt) return;
+  } catch {
+    /* chưa có */
+  }
+  try {
+    writeJson(file, { at: Date.now(), version, kind: 'launcher', message, where: null });
+  } catch {
+    /* không ghi được thì thôi */
+  }
+}
 
 function rollback(reason) {
   const bad = cur.version;
@@ -154,6 +183,7 @@ function start() {
 
   child.on('message', (m) => {
     if (m?.t === 'alive') lastAlive = Date.now();
+    else if (m?.t === 'data-dir' && typeof m.dir === 'string' && path.isAbsolute(m.dir)) dataDir = m.dir;
     else if (m?.t === 'connected') {
       lastAlive = Date.now();
       connected = true;
@@ -219,10 +249,23 @@ function start() {
       title(code === 0 ? 'Đã dừng' : 'Đã dừng do lỗi, xem thông báo trong cửa sổ');
       return process.exit(code);
     }
+    if (code !== EXIT_CRASH) {
+      noteCrash(startedAt, v, killedFor === 'treo' ? `Agent treo quá ${Math.round(T.hangMs / 1000)} giây, bộ giám sát đã tắt và chạy lại` : `Agent thoát bất thường (mã ${code ?? signal})`);
+    }
     if (Date.now() - startedAt > T.stableMs) backoff = T.backoffMinMs;
-    log(`Agent dừng bất thường (mã ${code ?? signal}). Chạy lại sau ${Math.round(backoff / 1000)} giây.`);
-    title(`Agent dừng bất thường, chạy lại sau ${Math.round(backoff / 1000)} giây`);
-    setTimeout(start, backoff);
+    // Sập liên tục: nghỉ lâu hơn, tránh vòng lặp mở/tắt PlayWin, trình duyệt liên tục.
+    const nowMs = Date.now();
+    crashTimes = [...crashTimes.filter((t) => nowMs - t < T.crashLoopWindowMs), nowMs];
+    let wait = backoff;
+    if (crashTimes.length >= T.crashLoopCount) {
+      wait = Math.max(backoff, T.crashPauseMs);
+      crashTimes = [];
+      log(`Agent sập ${T.crashLoopCount} lần trong ${Math.round(T.crashLoopWindowMs / 60_000)} phút. Nghỉ ${Math.round(wait / 1000)} giây rồi mới chạy lại; báo quản trị nếu còn lặp.`);
+    } else {
+      log(`Agent dừng bất thường (mã ${code ?? signal}). Chạy lại sau ${Math.round(wait / 1000)} giây.`);
+    }
+    title(`Agent dừng bất thường, chạy lại sau ${Math.round(wait / 1000)} giây`);
+    setTimeout(start, wait);
     backoff = Math.min(backoff * 2, T.backoffMaxMs);
   });
 }

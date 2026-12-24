@@ -4,6 +4,8 @@ import path from 'node:path';
 import WebSocket from 'ws';
 import { CLOSE, PROTOCOL_VERSION, validateParams, verifyJob } from '@opshub/shared';
 import { openState } from './state.js';
+import { checkHealth, healthCounts, healthKey, preflight } from './health.js';
+import { lastCrash, markCrashSent, pendingCrash } from './crash.js';
 import { builtinTasks } from './tasks/index.js';
 import { AGENT_VERSION } from './version.js';
 
@@ -35,13 +37,17 @@ export function createAgent(opts) {
   const dir = opts.dir;
   const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'agent.json'), 'utf8'));
   const log = opts.log ?? ((...a) => console.log(new Date().toISOString(), ...a));
-  const state = openState(dir);
+  const state = openState(dir, { log });
   const tasks = opts.tasks ?? builtinTasks;
   const ctx = { log, networkInterfaces: os.networkInterfaces, ...opts.context };
   const backoff = { min: opts.reconnectMinMs ?? 1000, max: opts.reconnectMaxMs ?? 30_000 };
   const version = opts.version ?? AGENT_VERSION;
   // Đang chuẩn bị tự cập nhật: không nhận job mới.
   let draining = false;
+  // Đồng hồ máy (thay được trong test). Độ lệch so với Master đo lúc nhận welcome: hạn job so theo giờ Master.
+  const now = opts.now ?? Date.now;
+  let clockOffsetMs = null;
+  let helloSentAt = null;
 
   let ws = null;
   let stopped = false;
@@ -58,7 +64,7 @@ export function createAgent(opts) {
   const runningTypes = new Set();
 
   // Trạng thái tóm tắt cho dòng trạng thái (tiêu đề cửa sổ): báo qua opts.onStatus mỗi khi đổi.
-  const summary = { name: null, version, conn: 'connecting', attempt: 0, closeCode: null, update: null, lastJob: null };
+  const summary = { name: null, version, conn: 'connecting', attempt: 0, closeCode: null, update: null, lastJob: null, health: null };
   const running = new Map(); // jobId -> loại việc đang chạy
   function emitStatus() {
     if (!opts.onStatus) return;
@@ -99,6 +105,58 @@ export function createAgent(opts) {
     }
   }
 
+  // ---------- Sức khỏe máy: kiểm ở nền sau khi nối, định kỳ, và sau mỗi job không thành công ----------
+  // Chỉ gửi Master khi kết quả đổi (so mục + mức), hoặc đã 1 giờ chưa gửi.
+  const healthOff = opts.health === false;
+  const probeOpt = opts.healthProbe ? { probe: opts.healthProbe } : {};
+  const healthDirs = [dir, ...(opts.installDir ? [opts.installDir] : [])];
+  const healthEveryMs = opts.healthIntervalMs ?? 10 * 60_000;
+  const HEALTH_RESEND_MS = 3600_000;
+  let healthTimer = null;
+  let healthRunning = false;
+  let healthAgain = false;
+  let lastHealth = null;
+  let lastHealthSent = { key: null, at: 0 };
+  async function runHealth() {
+    if (healthOff || stopped) return;
+    if (healthRunning) {
+      healthAgain = true;
+      return;
+    }
+    healthRunning = true;
+    try {
+      const h = await withTimeout(
+        checkHealth({
+          dirs: healthDirs,
+          clockOffsetMs,
+          apps: lastApps,
+          capabilities: Object.keys(tasks),
+          stateHealth: state.health(),
+          crash: lastCrash(dir),
+          now: now(),
+          ...probeOpt,
+        }),
+        15_000,
+      );
+      lastHealth = h;
+      const c = healthCounts(h);
+      summary.health = c.errors || c.warns ? c : null;
+      emitStatus();
+      const key = healthKey(h);
+      if (welcomed && (key !== lastHealthSent.key || Date.now() - lastHealthSent.at > HEALTH_RESEND_MS)) {
+        if (send({ t: 'health', health: h })) lastHealthSent = { key, at: Date.now() };
+      }
+    } catch (e) {
+      log('Không tự kiểm được sức khỏe máy:', e?.message ?? e);
+    } finally {
+      healthRunning = false;
+      if (healthAgain) {
+        healthAgain = false;
+        runHealth();
+      }
+    }
+  }
+
   // ---------- Kết nối ----------
   function connect() {
     if (stopped) return;
@@ -109,7 +167,8 @@ export function createAgent(opts) {
     if (summary.conn !== 'reconnecting') summary.conn = 'connecting';
     emitStatus();
 
-    sock.on('open', () =>
+    sock.on('open', () => {
+      helloSentAt = Date.now();
       send({
         t: 'hello',
         v: PROTOCOL_VERSION,
@@ -121,14 +180,16 @@ export function createAgent(opts) {
         capabilities: Object.keys(tasks),
         selfUpdate: !!updater?.enabled,
         ...(lastApps ? { apps: lastApps } : {}),
-      }),
-    );
+      });
+    });
     sock.on('message', (raw) => onMessage(sock, raw));
     sock.on('error', (e) => log('Lỗi kết nối:', e.message));
     sock.on('close', (code) => {
       clearInterval(hbTimer);
       if (ws === sock) ws = null;
       welcomed = false;
+      clearInterval(healthTimer);
+      lastHealthSent = { key: null, at: 0 }; // nối lại thì gửi lại kết quả kiểm
       if (!stopped) {
         summary.conn = 'reconnecting';
         summary.closeCode = code;
@@ -162,6 +223,11 @@ export function createAgent(opts) {
       case 'welcome': {
         welcomed = true;
         attempt = 0;
+        // serverTime: giờ Master lúc gửi welcome. So với thời điểm giữa hello và welcome để bớt sai số đường truyền.
+        if (Number.isFinite(msg.serverTime)) {
+          const halfTrip = helloSentAt ? (Date.now() - helloSentAt) / 2 : 0;
+          clockOffsetMs = Math.round(msg.serverTime - (now() - halfTrip));
+        }
         lastHintCode = null;
         log('Đã kết nối Master');
         summary.conn = 'connected';
@@ -175,8 +241,16 @@ export function createAgent(opts) {
         // Store-and-forward: gửi lại mọi kết quả Master chưa xác nhận.
         for (const r of state.pending()) send(r);
         opts.onConnected?.();
-        // Sau cùng: tìm ứng dụng ở nền (không làm chậm tín hiệu "đã nối" cho bộ giám sát).
-        detectAppsInBackground();
+        // Agent sập lần trước: báo lý do một lần.
+        const crash = pendingCrash(dir);
+        if (crash && send({ t: 'crash', crash })) markCrashSent(dir);
+        // Sau cùng, ở nền: tìm ứng dụng rồi tự kiểm sức khỏe (không làm chậm tín hiệu "đã nối" cho bộ giám sát).
+        detectAppsInBackground().finally(runHealth);
+        clearInterval(healthTimer);
+        if (healthEveryMs > 0 && !healthOff) {
+          healthTimer = setInterval(runHealth, healthEveryMs);
+          healthTimer.unref?.();
+        }
         break;
       }
       case 'update':
@@ -214,7 +288,11 @@ export function createAgent(opts) {
       return;
     }
     if (inFlight.has(job.id)) return;
-    if (Date.now() > job.expiresAt + CLOCK_SKEW_GRACE_MS) return reject('expired');
+    // So theo giờ Master (giờ máy + độ lệch đo lúc nối): máy chỉnh sai giờ vẫn nhận đúng job còn hạn.
+    if (now() + (clockOffsetMs ?? 0) > job.expiresAt + CLOCK_SKEW_GRACE_MS) {
+      const skew = Math.abs(clockOffsetMs ?? 0) > CLOCK_SKEW_GRACE_MS ? ` (giờ máy lệch Master ~${Math.round(clockOffsetMs / 1000)} giây)` : '';
+      return reject(`expired${skew}`);
+    }
     if (draining) return reject('agent_updating');
 
     const task = tasks[job.type];
@@ -258,11 +336,19 @@ export function createAgent(opts) {
     let data = null;
     let error = null;
     try {
-      const r = await withTimeout(Promise.resolve(task.run(params, ctx)), task.timeoutMs ?? 60_000);
-      const out = r && typeof r === 'object' && 'status' in r ? r : { status: 'ok', data: r };
-      status = ['ok', 'fail', 'needs_human'].includes(out.status) ? out.status : 'fail';
-      data = out.data ?? null;
-      error = out.error ?? null;
+      // Kiểm nhanh điều kiện máy trước khi chạy (ổ đầy, không ghi được, không có màn hình): thiếu thì "cần người", không mở gì.
+      const bad = healthOff ? [] : await preflight({ dir, needsDesktop: !!task.needsDesktop, ...probeOpt });
+      if (bad.length) {
+        status = 'needs_human';
+        data = { preflight: bad };
+        error = bad.map((c) => c.msg).join(' ');
+      } else {
+        const r = await withTimeout(Promise.resolve(task.run(params, ctx)), task.timeoutMs ?? 60_000);
+        const out = r && typeof r === 'object' && 'status' in r ? r : { status: 'ok', data: r };
+        status = ['ok', 'fail', 'needs_human'].includes(out.status) ? out.status : 'fail';
+        data = out.data ?? null;
+        error = out.error ?? null;
+      }
     } catch (e) {
       status = 'fail';
       error = e?.message ?? String(e);
@@ -275,6 +361,8 @@ export function createAgent(opts) {
     send(result);
     summary.lastJob = { type: job.type, status, at: result.finishedAt };
     emitStatus();
+    // Job không thành công: kiểm lại máy, có thể lỗi do máy (đĩa, RAM, phiên Windows...).
+    if (status !== 'ok') runHealth();
   }
 
   /** Chờ tới khi không còn job nào (đang chạy hoặc chờ chạy). Trả true nếu rảnh, false nếu hết thời gian. */
@@ -318,11 +406,20 @@ export function createAgent(opts) {
     stop() {
       stopped = true;
       clearInterval(hbTimer);
+      clearInterval(healthTimer);
       clearTimeout(reconnectTimer);
       ws?.terminate();
     },
     get connected() {
       return welcomed;
+    },
+    /** Kết quả tự kiểm gần nhất (cho test). */
+    get health() {
+      return lastHealth;
+    },
+    /** Độ lệch giờ Master − giờ máy, ms (null khi chưa nối). */
+    get clockOffsetMs() {
+      return clockOffsetMs;
     },
   };
 }

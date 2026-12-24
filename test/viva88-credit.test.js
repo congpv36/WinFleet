@@ -54,6 +54,24 @@ function fakeDriver({ formFound = true, login = { kind: 'success' }, credit = CR
 const runWith = (driver, extra = {}) => viva88Credit.run({ username: USER, password: PASS, ...extra }, { viva88Driver: driver });
 const noPassword = (obj) => assert.ok(!JSON.stringify(obj).includes(PASS), 'mật khẩu bị lộ');
 
+test('web.viva88.credit: máy không có trình duyệt thì cần người, không mở gì; có thì ghi trình duyệt đã dùng', async () => {
+  const d = fakeDriver();
+  const reported = [];
+  const none = { channel: null, path: null, version: null, others: [], error: 'Máy chưa cài Microsoft Edge hoặc Google Chrome (giả)' };
+  const r = await viva88Credit.run({ username: USER, password: PASS }, { viva88Driver: d, locateBrowser: () => none, onAppsFound: (a) => reported.push(a) });
+  assert.equal(r.status, 'needs_human');
+  assert.match(r.error, /Máy chưa cài Microsoft Edge hoặc Google Chrome/);
+  assert.deepEqual(d.calls, [], 'không mở trình duyệt');
+  assert.deepEqual(reported, [{ browser: none }]);
+  noPassword(r);
+
+  const edge = { channel: 'msedge', path: 'C:\\Edge\\msedge.exe', version: '159.0.4402.78', source: 'auto', others: [] };
+  const r2 = await viva88Credit.run({ username: USER, password: PASS, dryRun: true }, { viva88Driver: fakeDriver(), locateBrowser: async () => edge });
+  assert.equal(r2.status, 'ok');
+  assert.equal(r2.data.browser, 'msedge');
+  assert.equal(r2.data.browserVersion, '159.0.4402.78');
+});
+
 test('web.viva88.credit: kiểm tra tham số, không nhận địa chỉ trang từ job', () => {
   assert.equal(validateParams('web.viva88.credit', { username: USER }).ok, false);
   const v = validateParams('web.viva88.credit', { username: USER, password: PASS, url: 'https://evil.example' });

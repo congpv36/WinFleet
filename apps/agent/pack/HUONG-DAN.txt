@@ -26,9 +26,16 @@ Lưu ý
 - Đừng xóa hay sửa các thư mục launcher\, versions\ và file current.json: đó là các bản agent và bản đang dùng.
 - Cài lại từ đầu: đóng agent, xóa thư mục cũ, giải nén zip mới, bấm Run-Agent.bat. Không phải đăng ký lại.
 - Báo "Agent đang chạy rồi": đã có một cửa sổ agent khác đang mở trên máy này.
+- Agent tự kiểm máy (giờ, ổ đĩa, quyền ghi, RAM, phiên Windows...) và báo lên Master. Tiêu đề cửa sổ hiện
+  "⚠ Máy có N lỗi" khi có vấn đề; chi tiết và cách xử lý xem ở trang Agent trên Master (nút "N lỗi máy").
+- Agent sập vì lỗi lạ: bộ giám sát tự chạy lại và báo lý do lên Master. Sập liên tục thì nghỉ 5 phút rồi thử lại.
+- Cửa sổ báo "Agent dung do loi, ma N": làm theo gợi ý in ngay bên dưới.
 - Báo "đã bị THU HỒI": xóa thư mục %LOCALAPPDATA%\OpsHub\agent rồi chạy lại Run-Agent.bat với mã enroll mới.
 - KHÔNG chép thư mục %LOCALAPPDATA%\OpsHub\agent sang máy khác: mỗi máy phải đăng ký riêng.
 - PlayWin: agent TỰ TÌM (bộ cài trong Registry, shortcut PlayWin trên Desktop/Start Menu, thư mục X:\PlayWin...).
   Trang Agent trên Master hiện đường dẫn tìm được hoặc "Không thấy PlayWin".
-  Chỉ khi muốn ép dùng một bản cụ thể: mở agent.config.json, thêm dòng
+- Trình duyệt cho việc web (Viva88): agent TỰ CHỌN Microsoft Edge, không có thì Google Chrome. Máy chưa có
+  trình duyệt nào thì việc web trả "cần người": cài Edge hoặc Chrome. Ép dùng Chrome: thêm dòng
+  "browserChannel": "chrome" vào agent.config.json.
+  PlayWin: chỉ khi muốn ép dùng một bản cụ thể: mở agent.config.json, thêm dòng
   "playwinExe": "D:\\PlayWin\\PlayWin.exe"   (nhớ dấu phẩy giữa các dòng, \\ thay cho \).

@@ -8,7 +8,8 @@ import { Button, Card, Checkbox, ConfirmDialog, EmptyState, Field, Input, Passwo
 import { useI18n } from '../i18n/index.jsx';
 import { cx } from '../lib/cx.js';
 import { agentStatus } from '../lib/labels.js';
-import { playwinMissing } from '../components/playwin.jsx';
+import { browserMissing, playwinMissing } from '../components/apps.jsx';
+import { agentIssues } from '../components/health.jsx';
 import { forgetLogin, hasAnySavedLogin, isLoginTask, makeStep, saveLogin, stepParams } from '../lib/tasks.js';
 
 export const emptyDraft = () => ({ workflowId: '', name: '', steps: [], agentId: '', saveCreds: hasAnySavedLogin() });
@@ -315,6 +316,22 @@ export function DispatchPage({ state, draft, setDraft, route, navigate, refresh 
           {selectedAgent && need.includes('app.playwin.login') && playwinMissing(selectedAgent) && (
             <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300" title={selectedAgent.playwin.error || ''}>
               {t('dispatch.noPlaywin', { name: selectedAgent.name })}
+            </p>
+          )}
+          {/* Agent đang tự báo lỗi máy (ổ đầy, không ghi được...): cảnh báo, không chặn. */}
+          {selectedAgent && agentIssues(selectedAgent, state?.serverTime).errors.length > 0 && (
+            <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:bg-rose-500/10 dark:text-rose-300">
+              {t('dispatch.healthError', {
+                name: selectedAgent.name,
+                list: agentIssues(selectedAgent, state?.serverTime)
+                  .errors.map((c) => t(`health.check.${c.id}`))
+                  .join(', '),
+              })}
+            </p>
+          )}
+          {selectedAgent && need.includes('web.viva88.credit') && browserMissing(selectedAgent) && (
+            <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300" title={selectedAgent.browser.error || ''}>
+              {t('dispatch.noBrowser', { name: selectedAgent.name })}
             </p>
           )}
 

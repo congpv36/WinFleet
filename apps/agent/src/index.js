@@ -8,7 +8,9 @@ import { applyMachineConfig, ensureEnrolled, loadConfig } from './start.js';
 import { createUpdater } from './updater.js';
 import { formatStatus, setWindowTitle } from './status.js';
 import { locatePlaywin } from './tasks/playwin-locate.js';
+import { locateBrowser } from './tasks/browser-locate.js';
 import { AGENT_VERSION } from './version.js';
+import { EXIT_CRASH, describeError, lastCrash, writeCrash } from './crash.js';
 
 const [cmd, ...rest] = process.argv.slice(2);
 const flags = {};
@@ -32,6 +34,25 @@ if (supervised) {
   // Bộ giám sát đã chết: dừng luôn để không thành agent mồ côi chạy ngầm.
   process.on('disconnect', () => onSupervisorGone());
 }
+
+// Lỗi không lường trước (exception/promise bị từ chối không ai bắt): ghi lý do vào thư mục danh tính để lần nối sau
+// báo Master, rồi thoát mã EXIT_CRASH (4). Không để Node thoát mã 1: bộ giám sát coi mã 1 là lỗi cấu hình và KHÔNG chạy lại.
+let crashDir = null;
+let crashing = false;
+function onCrash(kind, err) {
+  if (crashing) return;
+  crashing = true;
+  const info = describeError(err);
+  try {
+    console.error(`\nAgent gặp lỗi không lường trước (${kind}): ${err?.stack ?? info.message}`);
+  } catch {
+    /* không in được */
+  }
+  if (crashDir) writeCrash(crashDir, { version: AGENT_VERSION, kind, ...info });
+  process.exit(EXIT_CRASH);
+}
+process.on('uncaughtException', (e) => onCrash('uncaughtException', e));
+process.on('unhandledRejection', (e) => onCrash('unhandledRejection', e));
 
 const dirFromFlags = () => path.resolve(String(flags.dir ?? process.env.OPSHUB_AGENT_DIR ?? './agent-data'));
 
@@ -71,6 +92,9 @@ function runAgent(dir, { packaged = false, masterUrl } = {}) {
     console.error(`Agent đang chạy rồi${lock.pid ? ` (tiến trình ${lock.pid})` : ''}, ở một cửa sổ khác. Không chạy thêm agent thứ hai.`);
     process.exit(3);
   }
+  crashDir = dir;
+  // Báo bộ giám sát thư mục danh tính: agent chết mà không kịp ghi lý do (treo, bị tắt) thì bộ giám sát ghi thay.
+  ipc({ t: 'data-dir', dir });
   if (packaged) {
     console.log('');
     console.log(`Đang nối tới Master ${masterUrl} ... Đóng cửa sổ này (hoặc Ctrl+C) để dừng agent.`);
@@ -84,10 +108,16 @@ function runAgent(dir, { packaged = false, masterUrl } = {}) {
   try {
     agent = createAgent({
       dir,
+      // Bản zip: kiểm thêm quyền ghi thư mục cài (tự cập nhật ghi vào đây).
+      installDir: supervised ? process.env.OPSHUB_INSTALL_DIR : undefined,
+      // Chỉ để thử tay khi NODE_ENV=test: giả đồng hồ máy lệch, không đổi giờ máy thật.
+      ...(process.env.NODE_ENV === 'test' && Number(process.env.OPSHUB_TEST_CLOCK_OFFSET_MS)
+        ? { now: () => Date.now() + Number(process.env.OPSHUB_TEST_CLOCK_OFFSET_MS) }
+        : {}),
       // Dòng trạng thái tóm tắt trên thanh tiêu đề cửa sổ.
       onStatus: (s) => setWindowTitle(formatStatus(s)),
-      // Tự tìm PlayWin trên máy và báo Master (trang Agent hiện đường dẫn hoặc "Không thấy PlayWin").
-      detectApps: async () => ({ playwin: await locatePlaywin() }),
+      // Tự tìm PlayWin và trình duyệt trên máy, báo Master (trang Agent hiện đường dẫn hoặc "Không thấy PlayWin").
+      detectApps: async () => ({ playwin: await locatePlaywin(), browser: locateBrowser() }),
       revokeHint: packaged ? `Xóa thư mục ${dir} rồi chạy lại Run-Agent để đăng ký lại.` : undefined,
       onConnected: () => {
         ipc({ t: 'connected' });
@@ -117,6 +147,13 @@ function runAgent(dir, { packaged = false, masterUrl } = {}) {
     process.exit(1);
   }
   agent.start();
+  // Chỉ để test (NODE_ENV=test): giả agent sập MỘT lần (chưa có lần sập nào ghi lại) sau N ms,
+  // kiểm đường ghi lý do + bộ giám sát chạy lại + báo Master.
+  if (process.env.NODE_ENV === 'test' && Number(process.env.OPSHUB_TEST_CRASH_AFTER_MS) > 0 && !lastCrash(dir)) {
+    setTimeout(() => {
+      throw new Error('Thử sập (OPSHUB_TEST_CRASH_AFTER_MS)');
+    }, Number(process.env.OPSHUB_TEST_CRASH_AFTER_MS));
+  }
   const stop = () => {
     agent.stop();
     lock.release();

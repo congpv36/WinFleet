@@ -1,6 +1,7 @@
-import { AlertTriangle, ArrowRight, CircleCheck, History, PlayCircle, Server, Send } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, CircleCheck, History, PlayCircle, Server, Send } from 'lucide-react';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { AgentStatusBadge, JobStatusBadge } from '../components/status.jsx';
+import { HealthBadge, HealthDialog, needsCheck, useHealthDialog } from '../components/health.jsx';
 import { Button, Card, CardHeader, EmptyState, SkeletonRows, StatCard } from '../components/ui/index.js';
 import { useI18n } from '../i18n/index.jsx';
 import { ACTIVE_STATUSES } from '../lib/labels.js';
@@ -16,6 +17,9 @@ export function OverviewPage({ state, navigate, openJob }) {
   const active = jobs.filter((j) => ACTIVE_STATUSES.includes(j.status)).length;
   const problems = jobs.filter((j) => j.status === 'fail' || j.status === 'needs_human').length;
   const names = new Map(agents.map((a) => [a.id, a.name]));
+  // Máy cần người kiểm tra: agent tự báo lỗi/cảnh báo, chưa từng kết nối, hoặc mất kết nối lâu.
+  const sick = live.filter((a) => needsCheck(a, state?.serverTime)).length;
+  const healthDlg = useHealthDialog();
 
   return (
     <>
@@ -28,11 +32,12 @@ export function OverviewPage({ state, navigate, openJob }) {
           </Button>
         }
       />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         <StatCard icon={Server} label={t('overview.online')} value={state ? `${online}/${live.length}` : '—'} hint={t('overview.onlineHint')} onClick={() => navigate('/agents')} />
         <StatCard icon={CircleCheck} tone="green" label={t('overview.idle')} value={state ? idle : '—'} hint={t('overview.idleHint')} onClick={() => navigate('/dispatch')} />
         <StatCard icon={PlayCircle} tone="amber" label={t('overview.active')} value={state ? active : '—'} hint={t('overview.activeHint')} onClick={() => navigate('/jobs', { status: 'active' })} />
         <StatCard icon={AlertTriangle} tone="red" label={t('overview.problems')} value={state ? problems : '—'} hint={t('overview.problemsHint')} onClick={() => navigate('/jobs', { status: 'problem' })} />
+        <StatCard icon={Activity} tone={sick ? 'red' : 'green'} label={t('overview.needCheck')} value={state ? sick : '—'} hint={t('overview.needCheckHint')} onClick={() => navigate('/agents')} />
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-5">
@@ -60,7 +65,10 @@ export function OverviewPage({ state, navigate, openJob }) {
                       {a.hostname || '—'} · {t('overview.seen', { ago: fmt.ago(a.lastSeen, state.serverTime) })}
                     </p>
                   </div>
-                  <AgentStatusBadge agent={a} />
+                  <div className="flex shrink-0 flex-col items-end">
+                    <AgentStatusBadge agent={a} />
+                    <HealthBadge agent={a} serverTime={state.serverTime} onOpen={healthDlg.open} />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -109,6 +117,7 @@ export function OverviewPage({ state, navigate, openJob }) {
           )}
         </Card>
       </div>
+      <HealthDialog agent={agents.find((a) => a.id === healthDlg.agentId)} serverTime={state?.serverTime} onClose={healthDlg.close} />
     </>
   );
 }

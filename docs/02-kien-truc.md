@@ -39,6 +39,8 @@ Hiện trong code mới có `net.mac.read` (chỉ đọc). Các module còn lạ
 - Mỗi job có `jobId`, timeout, hạn dùng; chạy tuần tự từng job trên một agent.
 - Kết nối chủ động ra Master, heartbeat, tự nối lại có backoff; kết quả lưu bền và gửi bù (store-and-forward).
 - Định danh bằng UUID cấp lúc enroll (mã dùng một lần), không dùng MAC/IP.
+- Hạn job so theo **giờ Master** (độ lệch đo bằng `serverTime` trong `welcome`), nên máy chỉnh sai giờ vẫn nhận đúng job.
+- Tự kiểm sức khỏe máy (từ 0.4.0, `health.js`): gửi tin `health` `{ at, checks: [{ id, level, value, msg }] }` khi kết quả đổi; kiểm nhanh trước mỗi job (đĩa, quyền ghi, phiên có màn hình) và trả `needs_human` nếu thiếu. Agent sập thì ghi lý do, thoát mã 4, lần nối sau gửi tin `crash`. Chi tiết: README mục "Sức khỏe máy agent".
 - (Chưa làm) Giữ kế hoạch ngày cục bộ để vẫn chạy đúng 11:00 khi Master tạm mất; tự cập nhật có ký số.
 - **Windows Service không thao tác được giao diện** (chạy ở Session 0). Nếu RunningWin/PlayWin phải điều khiển qua UI thì cần thêm "UI helper" chạy trong phiên desktop đang đăng nhập, nói chuyện với service qua named pipe. Nếu cấu hình nằm trong file/registry thì không cần.
 

@@ -1,4 +1,5 @@
 import { createViva88Driver } from './viva88-driver.js';
+import { locateBrowser } from './browser-locate.js';
 
 const OPEN_TIMEOUT_MS = 45_000;
 const LOGIN_TIMEOUT_MS = 30_000;
@@ -15,17 +16,27 @@ const LOGOUT_TIMEOUT_MS = 20_000;
  * dryRun: mở trang, tìm thấy form đăng nhập rồi đóng trình duyệt; KHÔNG điền, KHÔNG bấm.
  *
  * Địa chỉ trang cố định trong code (không nhận từ job). Trình duyệt mở mới cho mỗi job (không giữ cookie).
+ * Trình duyệt: agent tự tìm Edge rồi Chrome trên máy (browser-locate.js); không có thì needs_human, không mở gì.
  * Nhánh "sai mật khẩu" chưa thấy thật (chưa thử để tránh khóa tài khoản): nhận biết theo câu báo lỗi trên trang.
  * Mật khẩu không bao giờ được đưa vào data, error hay log.
  */
 export const viva88Credit = {
   type: 'web.viva88.credit',
+  // Mở cửa sổ trình duyệt: cần phiên Windows có màn hình (agent kiểm trước khi chạy).
+  needsDesktop: true,
   timeoutMs: OPEN_TIMEOUT_MS + LOGIN_TIMEOUT_MS + CREDIT_TIMEOUT_MS + LOGOUT_TIMEOUT_MS + 20_000,
 
   async run(params, ctx = {}) {
     const log = ctx.log ?? (() => {});
-    const driver = ctx.viva88Driver ?? createViva88Driver({ channel: process.env.OPSHUB_BROWSER_CHANNEL ?? 'msedge' });
     const { username, password, dryRun = false } = params;
+    // Tìm trình duyệt trên máy; báo kết quả cho agent (agent gửi lại Master để hiện trên trang Agent).
+    // Test cắm driver giả thì bỏ qua bước tìm, trừ khi cắm cả locateBrowser giả.
+    const browser = ctx.viva88Driver && !ctx.locateBrowser ? null : await (ctx.locateBrowser ?? locateBrowser)();
+    if (browser) ctx.onAppsFound?.({ browser });
+    if (browser && !browser.channel) {
+      return { status: 'needs_human', data: { username, dryRun, loggedIn: false }, error: browser.error };
+    }
+    const driver = ctx.viva88Driver ?? createViva88Driver({ channel: browser.channel });
     // Che mật khẩu; chỉ giữ dòng đầu, bỏ mã màu ANSI (lỗi Playwright kèm cả nhật ký gọi hàm dài).
     const hide = (s) =>
       String(s ?? '')
@@ -34,7 +45,7 @@ export const viva88Credit = {
         .replace(/\x1b\[[0-9;]*m/g, '')
         .split('\n')[0]
         .slice(0, 300);
-    const base = { username, dryRun };
+    const base = { username, dryRun, ...(browser ? { browser: browser.channel, browserVersion: browser.version } : {}) };
     const startedAt = Date.now();
 
     let site = null;

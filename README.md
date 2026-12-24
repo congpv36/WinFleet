@@ -116,7 +116,9 @@ Trên giao diện, ở khu **Giao việc** thêm việc "Mở và đăng nhập 
 ## Tác vụ `web.viva88.credit`: đăng nhập Viva88, lấy credit, đăng xuất
 
 Trên giao diện, ở khu **Giao việc** thêm việc "Viva88: đăng nhập, lấy credit, đăng xuất", nhập Username/Password, chọn agent rảnh, bấm **Giao việc**. Agent mở trình duyệt có sẵn
-trên máy (Edge; đổi bằng `OPSHUB_BROWSER_CHANNEL=chrome`), ngữ cảnh mới cho mỗi job (không giữ cookie), vào `https://www.viva88.net/b/en`
+trên máy (**tự tìm**: Microsoft Edge, không có thì Google Chrome; ép bằng `browserChannel` trong `agent.config.json` hoặc `OPSHUB_BROWSER_CHANNEL`,
+chỉ nhận `msedge`/`chrome`; máy không có trình duyệt thì job trả `needs_human`, không mở gì; trang Agent hiện "Edge 159…" hoặc
+"Không có trình duyệt", trang Giao việc cảnh báo), ngữ cảnh mới cho mỗi job (không giữ cookie), vào `https://www.viva88.net/b/en`
 (trang tiếng Anh, địa chỉ cố định trong code; nhãn nhận cả tiếng Anh lẫn tiếng Việt), đăng nhập, đọc khối tài khoản rồi **đăng xuất và đọc lại để xác minh**, cuối cùng đóng trình duyệt.
 
 | Kết quả | Khi nào |
@@ -184,7 +186,7 @@ Agent cài bằng zip từ bản **0.2.0** tự cập nhật được. Các bư�
 4. Mỗi agent: ngừng nhận việc mới (Master coi là bận, giao đợt trả 409 `agent_updating`), chờ việc đang chạy xong (tối đa 15 phút), tải bản về (xác thực bằng secret của agent, chỉ tải được đúng bản đích của mình), kiểm chữ ký + kích thước + sha256 + phiên bản trong code, giải nén vào `versions/<phiên bản>`, thoát mã 10.
 5. Bộ giám sát (`apps/agent/launcher/launcher.mjs`) chạy bản mới **thử**: phải nối được Master trong 2 phút. Nối được thì Master hiện "Đã lên …". Không nối được, hoặc chết 3 lần liên tiếp, thì quay về bản trước, ghi bản lỗi vào `bad-versions.json` (không cập nhật lên bản đó nữa) và Master hiện lỗi; bấm **Thử lại** hoặc tải bản sửa lỗi mới hơn.
 
-Bộ giám sát còn canh treo: agent không báo "còn sống" quá 60 giây thì bị tắt cả cây tiến trình (kể cả trình duyệt/PlayWin nó mở) rồi chạy lại. Agent dừng vì lỗi khác thì chạy lại sau 2, 4, … tối đa 60 giây. Ctrl+C/đóng cửa sổ, lỗi cấu hình, lỗi đăng ký, "đã có agent chạy" thì dừng hẳn. Giữ 2 bản trong `versions/` (bản hiện tại và bản trước).
+Bộ giám sát còn canh treo: agent không báo "còn sống" quá 60 giây thì bị tắt cả cây tiến trình (kể cả trình duyệt/PlayWin nó mở) rồi chạy lại. Agent dừng vì lỗi khác thì chạy lại sau 2, 4, … tối đa 60 giây; sập 5 lần trong 10 phút thì nghỉ 5 phút rồi mới chạy lại. Agent sập vì lỗi không lường trước (từ 0.4.0) thoát **mã 4** (trước đây Node thoát mã 1, bộ giám sát tưởng lỗi cấu hình nên không chạy lại). Ctrl+C/đóng cửa sổ, lỗi cấu hình, lỗi đăng ký, "đã có agent chạy" thì dừng hẳn. Giữ 2 bản trong `versions/` (bản hiện tại và bản trước).
 
 Không tự cập nhật: agent chạy bằng `npm run agent -- run` (giao diện ghi "chạy bằng lệnh run"), `node.exe` và chính bộ giám sát (đổi thì gửi zip cài lại).
 
@@ -215,6 +217,34 @@ test/             test đầu-cuối (e2e.test.js), test PlayWin/Viva88 giả, t
 4. Với tác vụ có tác động: **ghi xong phải đọc lại để xác minh**, và trả `needs_human` khi gặp tình huống cần người.
 
 Agent cũ đã enroll chỉ báo năng lực mới sau khi được khởi động lại bản mới (năng lực gửi lại ở mỗi lần nối).
+
+## Sức khỏe máy agent (từ bản 0.4.0)
+
+Các máy server cấu hình khác nhau, nên agent **tự kiểm** và báo lên Master để có người vào xem, thay vì hỏng âm thầm. Code: `apps/agent/src/health.js`, `apps/agent/src/crash.js`.
+
+- **Lúc kiểm**: sau khi nối Master (ở nền), mỗi 10 phút, và sau mỗi job không thành công. Chỉ gửi Master (tin `health`) khi kết quả đổi (mục + mức) hoặc đã 1 giờ.
+- **Các mục** (Ổn / Cảnh báo / Lỗi, kèm câu chỉ cách xử lý):
+
+  | Mục | Cảnh báo | Lỗi |
+  |---|---|---|
+  | Đồng hồ máy so với Master | lệch > 1 phút | lệch > 10 phút |
+  | Ổ đĩa trống (ổ chứa thư mục danh tính) | < 2 GB | < 300 MB |
+  | Quyền ghi thư mục danh tính (và thư mục cài của bản zip) | | không ghi được, hoặc lần ghi kết quả gần nhất lỗi |
+  | File trạng thái `state.json` | | hỏng (trong 24 giờ) |
+  | Phiên Windows | màn hình đang khóa | phiên dịch vụ (không có màn hình) |
+  | RAM trống | < 500 MB | < 200 MB |
+  | Windows | cũ hơn Windows 10 / Server 2016 | |
+  | PlayWin, trình duyệt (chỉ khi agent có việc tương ứng) | không tìm thấy | |
+  | Sập gần đây | agent sập trong 24 giờ | |
+
+- **Kiểm trước job**: ổ còn < 300 MB hoặc không ghi được thì job trả `needs_human` kèm `preflight` (danh sách mục không đạt), không mở gì. Việc cần màn hình (`needsDesktop: true`: PlayWin, Viva88) ở phiên dịch vụ cũng vậy. Màn hình khóa **không chặn** (điều khiển qua CDP thường vẫn chạy khi khóa), chỉ cảnh báo.
+- **Lệch giờ**: agent đo độ lệch so với `serverTime` của Master lúc nối và kiểm hạn job theo giờ Master, nên máy chỉnh sai giờ vẫn nhận đúng job. Từ chối vì hết hạn thì lỗi ghi `expired (giờ máy lệch Master ~X giây)`.
+- **`state.json` hỏng**: đổi tên thành `state.corrupt-<thời gian>.json` (giữ để điều tra), bắt đầu trống và báo Lỗi; không im lặng làm lại. Ghi lỗi (đầy đĩa) không làm sập agent.
+- **Agent sập**: ghi `last-crash.json` (thời điểm, bản, lý do, dòng code) vào thư mục danh tính rồi thoát mã 4; bộ giám sát chạy lại. Treo hoặc thoát mã lạ thì bộ giám sát ghi thay. Lần nối sau agent gửi tin `crash`, đổi tên file thành `last-crash.sent.json`.
+- **Master**: cột `agents.health`, `agents.last_crash`, `agents.offline_alert`. Nhật ký: `agent.health_error` (khi chuyển sang có lỗi), `agent.health_ok` (hết lỗi), `agent.crash`, `agent.offline_long` (mất kết nối quá 30 phút, ghi một lần; tính từ lúc Master chạy để Master vừa bật lại không báo nhầm).
+- **Giao diện**: trang Agent có nhãn "N lỗi máy" (đỏ) / "N cảnh báo" (vàng), bấm hoặc menu ⋯ → **Sức khỏe máy** để xem từng mục; thêm "Đã đăng ký, chưa từng kết nối" và "Mất kết nối lâu". Tổng quan có thẻ **Máy cần kiểm tra**. Giao việc cảnh báo đỏ khi agent đang báo lỗi (không chặn). Câu chỉ cách xử lý do agent gửi nên chỉ có tiếng Việt.
+- **Thử tay** (chỉ khi `NODE_ENV=test`): `OPSHUB_TEST_CLOCK_OFFSET_MS` giả giờ máy lệch (không đổi giờ máy thật), `OPSHUB_TEST_CRASH_AFTER_MS` giả agent sập một lần.
+- `Run-Agent.bat` in gợi ý theo mã thoát (1 đăng ký, 2 cấu hình, 3 đã có agent chạy, khác: chụp màn hình gửi quản trị) và giữ cửa sổ mở.
 
 ## Giới hạn hiện tại của bản thử nghiệm
 

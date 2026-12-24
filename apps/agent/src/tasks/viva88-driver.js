@@ -1,5 +1,5 @@
 /**
- * Driver thật cho Viva88: mở trình duyệt có sẵn trên máy (Edge mặc định, đổi bằng OPSHUB_BROWSER_CHANNEL,
+ * Driver thật cho Viva88: mở trình duyệt có sẵn trên máy (channel do browser-locate.js chọn: Edge rồi Chrome; ép bằng OPSHUB_BROWSER_CHANNEL,
  * ví dụ "chrome") bằng playwright-core, ngữ cảnh mới cho mỗi job (không giữ cookie, không lưu mật khẩu).
  *
  * Trang dùng: https://www.viva88.net/b/en (tiếng Anh, theo yêu cầu người dùng). Chữ trên nút/nhãn được nhận
