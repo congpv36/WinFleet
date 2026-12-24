@@ -1,15 +1,9 @@
-// Tác vụ có ô username/password, lưu username/password trên trình duyệt, tóm tắt kết quả job.
-// Giao diện không còn ô "Chạy thử": job giao từ giao diện luôn chạy thật (agent/API vẫn hỗ trợ dryRun).
-
-/** Tác vụ có ô username/password. saveKey: khóa localStorage (giữ như giao diện cũ). */
 export const LOGIN_TASKS = {
   'app.playwin.login': { saveKey: 'opshub_playwin_login' },
   'web.viva88.credit': { saveKey: 'opshub_viva88_login' },
 };
 export const isLoginTask = (type) => !!LOGIN_TASKS[type];
 
-// "Lưu username/password": lưu trong localStorage của TRÌNH DUYỆT này (không gửi lên Master để lưu).
-// localStorage là chữ thường: ai dùng được hồ sơ trình duyệt này đều đọc được.
 export function loadSavedLogin(type) {
   if (!LOGIN_TASKS[type]) return null;
   try {
@@ -28,7 +22,6 @@ export function forgetLogin(type) {
 export const hasAnySavedLogin = () => Object.keys(LOGIN_TASKS).some((t) => loadSavedLogin(t));
 
 let seq = 0;
-/** Một việc trong bản nháp đợt việc. Tự điền username/password đã lưu (nếu ô còn trống hoặc cùng username). */
 export function makeStep(type, { username = '' } = {}) {
   const step = { key: ++seq, type, username, password: '' };
   const saved = loadSavedLogin(type);
@@ -39,13 +32,11 @@ export function makeStep(type, { username = '' } = {}) {
   return step;
 }
 
-/** Tham số gửi lên Master cho một việc. withPassword=false khi lưu mẫu. */
 export function stepParams(step, withPassword) {
   if (!isLoginTask(step.type)) return {};
   return withPassword ? { username: step.username.trim(), password: step.password } : { username: step.username.trim() };
 }
 
-/** Tóm tắt kết quả job thành một dòng chữ (lỗi từ agent giữ nguyên văn). */
 export function resultSummary(job, t, fmt) {
   if (job.error) return job.error;
   const r = job.result;

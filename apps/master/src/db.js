@@ -2,10 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-/**
- * Lưu trữ SQLite cho giai đoạn thử nghiệm (node:sqlite có sẵn từ Node 22.5, không cần cài thêm).
- * Mọi truy cập DB nằm trong apps/master/src nên về sau đổi sang PostgreSQL chỉ cần thay file này và server.js.
- */
 export function openDb(dir) {
   fs.mkdirSync(dir, { recursive: true });
   const db = new DatabaseSync(path.join(dir, 'opshub.db'));
@@ -95,16 +91,13 @@ export function openDb(dir) {
     );
   `);
 
-  // Nâng cấp DB đã có: thêm cột jobs.batch_id nếu chưa có.
   const jobCols = db.prepare('PRAGMA table_info(jobs)').all().map((c) => c.name);
   if (!jobCols.includes('batch_id')) db.exec('ALTER TABLE jobs ADD COLUMN batch_id TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS jobs_batch ON jobs(batch_id)');
-  // Nâng cấp DB đã có: cột theo dõi tự cập nhật của agent.
   const agentCols = db.prepare('PRAGMA table_info(agents)').all().map((c) => c.name);
   for (const [col, type] of [['target_version', 'TEXT'], ['update_state', 'TEXT'], ['update_error', 'TEXT'], ['update_at', 'INTEGER'], ['apps', 'TEXT'], ['health', 'TEXT'], ['last_crash', 'TEXT'], ['offline_alert', 'INTEGER']]) {
     if (!agentCols.includes(col)) db.exec(`ALTER TABLE agents ADD COLUMN ${col} ${type}`);
   }
-  // Nâng cấp DB đã có: ghi chú bản phát hành.
   const relCols = db.prepare('PRAGMA table_info(releases)').all().map((c) => c.name);
   if (!relCols.includes('note')) db.exec('ALTER TABLE releases ADD COLUMN note TEXT');
   return db;

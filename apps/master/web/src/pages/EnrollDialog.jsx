@@ -17,7 +17,6 @@ export function CopyButton({ text }) {
           setDone(true);
           setTimeout(() => setDone(false), 1500);
         } catch {
-          /* trình duyệt chặn clipboard: người dùng tự bôi đen */
         }
       }}
     >
@@ -38,10 +37,6 @@ function CommandBox({ label, command }) {
   );
 }
 
-/**
- * Thêm agent: quản trị viên đặt tên agent trên Master rồi bấm Tạo mã.
- * Mã enroll dùng một lần (15 phút) gắn sẵn tên; máy khách chỉ nhập mã, không hỏi tên.
- */
 export function EnrollDialog({ open, onClose }) {
   const { t, fmt, errMsg } = useI18n();
   const [data, setData] = useState(null);
@@ -96,7 +91,6 @@ export function EnrollDialog({ open, onClose }) {
       }
     >
       {!data ? (
-        // Bước 1: đặt tên agent trên Master.
         <form id="enroll-form" onSubmit={create} className="space-y-3">
           <Field label={t('enroll.name')} hint={t('enroll.nameHint')} error={error ? errMsg(error) : null}>
             {(id, invalid) => (
@@ -113,7 +107,6 @@ export function EnrollDialog({ open, onClose }) {
           </Field>
         </form>
       ) : (
-        // Bước 2: mã enroll đã gắn tên; máy khách chỉ cần mã này.
         <div className="space-y-5">
           <p className="text-sm text-slate-700 dark:text-slate-300">{t('enroll.forName', { name: data.name })}</p>
           <div>
@@ -140,7 +133,6 @@ export function EnrollDialog({ open, onClose }) {
             </ol>
           </div>
 
-          {/* Cách cũ (chạy từ thư mục dự án bằng npm): thu gọn mặc định. */}
           <details className="rounded-lg border border-slate-200 dark:border-white/10">
             <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-slate-700 select-none dark:text-slate-300">
               {t('enroll.other')}

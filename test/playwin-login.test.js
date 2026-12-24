@@ -1,5 +1,3 @@
-// Test tác vụ app.playwin.login bằng PlayWin GIẢ (driver giả), chạy được trên mọi hệ điều hành.
-// Chỉ dùng tài khoản/mật khẩu giả.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,7 +15,6 @@ const PASS = 'MatKhauGia!@#9';
 const silent = () => {};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** PlayWin giả: ghi lại mọi lời gọi để kiểm tra luồng xử lý. */
 function fakeDriver({ running = false, formFound = true, outcome = { kind: 'success', url: 'file:///app#home' }, launchError } = {}) {
   const calls = [];
   return {
@@ -53,12 +50,9 @@ function fakeDriver({ running = false, formFound = true, outcome = { kind: 'succ
   };
 }
 
-// Đường dẫn PlayWin giả cố định: test không phụ thuộc máy chạy test có PlayWin hay không.
 const FAKE_EXE = 'C:\\PlayWin-gia\\PlayWin.exe';
 const runWith = (driver, extra = {}) => playwinLogin.run({ username: USER, password: PASS, ...extra }, { playwinDriver: driver, playwinExe: FAKE_EXE });
 const noPassword = (obj) => assert.ok(!JSON.stringify(obj).includes(PASS), 'mật khẩu bị lộ trong kết quả');
-
-// ---------- Kiểm tra tham số ----------
 
 test('app.playwin.login: kiểm tra tham số', () => {
   assert.equal(validateParams('app.playwin.login', {}).ok, false);
@@ -70,7 +64,7 @@ test('app.playwin.login: kiểm tra tham số', () => {
 
   const v = validateParams('app.playwin.login', { username: `  ${USER} `, password: PASS, exePath: 'C:\\evil.exe' });
   assert.equal(v.ok, true);
-  assert.deepEqual(v.params, { username: USER, password: PASS }); // exePath bị bỏ: Master không chọn được exe
+  assert.deepEqual(v.params, { username: USER, password: PASS });
 });
 
 test('app.playwin.login: không tìm thấy PlayWin thì cần người, không mở gì; thấy thì báo đường dẫn đã dùng', async () => {
@@ -98,8 +92,6 @@ test('splitSecretParams: tách mật khẩu, phần công khai chỉ còn ***', 
   assert.deepEqual(secrets, { password: PASS });
   assert.deepEqual(splitSecretParams('net.mac.read', { expect: ['aa'] }).secrets, {});
 });
-
-// ---------- Luồng xử lý của handler ----------
 
 test('đăng nhập thành công: ok, chờ giao diện chính rồi đóng app', async () => {
   const d = fakeDriver();
@@ -160,8 +152,6 @@ test('lỗi khi mở app: fail, và mật khẩu trong thông báo lỗi bị ch
   assert.match(r.error, /\*\*\*/);
   noPassword(r);
 });
-
-// ---------- Đầu-cuối qua Master: mật khẩu không lưu, không lộ ----------
 
 const tmp = [];
 const mkdtemp = (p) => {
@@ -234,7 +224,6 @@ test('đầu-cuối: agent đăng nhập được, Master chỉ lưu và hiển 
   assert.equal(job.result.loggedIn, true);
   assert.ok(driver.calls.includes(`submit:${USER}:PASS`), 'agent phải nhận đúng mật khẩu thật');
 
-  // Mật khẩu không có trong API, DB (jobs, audit) hay state.json của agent.
   noPassword((await api('/api/state')).body);
   noPassword(master.db.prepare('SELECT * FROM jobs').all());
   noPassword(master.db.prepare('SELECT * FROM audit').all());
@@ -245,12 +234,11 @@ test('Master khởi động lại khi job còn chờ: job báo fail, không gử
   const driver = fakeDriver();
   const { cfg, dir, make } = await newAgent('SRV-PW2', driver);
   const created = await api('/api/jobs', { method: 'POST', body: { agentId: cfg.agentId, type: 'app.playwin.login', params: { username: USER, password: PASS } } });
-  assert.equal(created.body.status, 'queued'); // agent chưa chạy
+  assert.equal(created.body.status, 'queued');
 
   await master.stop();
-  await startMaster(); // cùng thư mục dữ liệu, nhưng bộ nhớ (mật khẩu) đã mất
+  await startMaster();
 
-  // Agent lưu địa chỉ Master cũ (cổng khác) nên sửa lại trước khi chạy.
   const agentFile = path.join(dir, 'agent.json');
   const c = JSON.parse(fs.readFileSync(agentFile, 'utf8'));
   fs.writeFileSync(agentFile, JSON.stringify({ ...c, masterUrl: base }));

@@ -23,7 +23,6 @@ import {
 } from '@opshub/shared';
 import { openDb } from './db.js';
 
-// Giao diện React (apps/master/web) sau khi build bằng `npm run build:web`.
 const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'dist');
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -38,12 +37,9 @@ const MIME = {
 const NOT_BUILT_HTML = `<!doctype html><html lang="vi"><meta charset="utf-8"><title>WinFleet Master</title>
 <body><h1>Chưa build giao diện</h1><p>Chạy <code>npm run build:web</code> (hoặc <code>npm run master</code>, lệnh này tự build) rồi tải lại trang.</p></body></html>`;
 const MAX_BODY = 100 * 1024;
-/** Bản cập nhật agent tối đa (gói app không kèm node.exe chỉ khoảng 5 MB). */
 const MAX_RELEASE = 64 * 1024 * 1024;
 const UPDATE_FORMAT = 'opshub-agent-update';
-/** Ghi chú bản phát hành: tối đa bấy nhiêu ký tự. */
 const MAX_NOTE = 500;
-/** Ghi chú: bỏ ký tự điều khiển (giữ xuống dòng), cắt độ dài. */
 const cleanNote = (s) =>
   String(s ?? '')
     .replace(/\r\n?/g, '\n')
@@ -61,7 +57,6 @@ class HttpError extends Error {
 }
 
 const APP_SOURCES = ['config', 'registry', 'shortcut', 'running', 'folder'];
-/** Làm sạch kết quả agent tự tìm ứng dụng (PlayWin): chỉ giữ trường biết trước, cắt độ dài. Sai dạng thì null. */
 function cleanAppInfo(a) {
   if (!a || typeof a !== 'object' || Array.isArray(a)) return null;
   const one = (x) => ({
@@ -76,7 +71,6 @@ function cleanAppInfo(a) {
   };
 }
 const BROWSER_CHANNELS = ['msedge', 'chrome'];
-/** Làm sạch kết quả agent tự tìm trình duyệt (Edge/Chrome). Sai dạng thì null. */
 function cleanBrowserInfo(b) {
   if (!b || typeof b !== 'object' || Array.isArray(b)) return null;
   const one = (x) => ({
@@ -104,7 +98,6 @@ export function cleanApps(apps) {
 
 const HEALTH_IDS = ['clock', 'disk', 'write', 'state', 'session', 'memory', 'os', 'playwin', 'browser', 'crash'];
 const HEALTH_LEVELS = ['ok', 'warn', 'error'];
-/** Làm sạch kết quả agent tự kiểm sức khỏe: chỉ giữ mục/mức biết trước, cắt độ dài. Sai dạng thì null. */
 export function cleanHealth(h) {
   if (!h || typeof h !== 'object' || Array.isArray(h) || !Array.isArray(h.checks)) return null;
   const seen = new Set();
@@ -116,7 +109,6 @@ export function cleanHealth(h) {
   }
   return { at: Number.isFinite(h.at) ? h.at : null, checks };
 }
-/** Làm sạch báo cáo agent sập. Sai dạng thì null. */
 export function cleanCrash(c) {
   if (!c || typeof c !== 'object' || Array.isArray(c) || !Number.isFinite(c.at)) return null;
   return {
@@ -142,13 +134,12 @@ export function createMaster(opts = {}) {
     dataDir: './data',
     heartbeatMs: 30_000,
     sweepMs: 10_000,
-    offlineAlertMs: 30 * 60_000, // agent mất kết nối quá lâu chừng này thì ghi nhật ký
+    offlineAlertMs: 30 * 60_000,
     defaultJobTtlSec: 300,
     webDir: WEB_DIR,
     releaseKeep: 5,
     ...opts,
   };
-  // Số bản phát hành mới nhất luôn giữ lại; bản cũ hơn tự xóa khi tải bản mới (trừ bản agent còn dùng).
   const releaseKeep = Number.isInteger(cfg.releaseKeep) && cfg.releaseKeep >= 1 ? cfg.releaseKeep : 5;
   const webDir = path.resolve(cfg.webDir);
   if (!cfg.adminToken) throw new Error('adminToken là bắt buộc');
@@ -172,7 +163,6 @@ export function createMaster(opts = {}) {
       'UPDATE enroll_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?',
     ),
     tokenGet: db.prepare('SELECT label, used_at, expires_at FROM enroll_tokens WHERE token_hash = ?'),
-    // Tên agent không trùng giữa các agent chưa thu hồi (không phân biệt hoa thường).
     agentNameTaken: db.prepare('SELECT 1 FROM agents WHERE revoked = 0 AND name = ? COLLATE NOCASE LIMIT 1'),
 
     agentInsert: db.prepare(
@@ -189,7 +179,6 @@ export function createMaster(opts = {}) {
     agentSetHealth: db.prepare('UPDATE agents SET health = ? WHERE id = ?'),
     agentSetCrash: db.prepare('UPDATE agents SET last_crash = ? WHERE id = ?'),
     agentSetOfflineAlert: db.prepare('UPDATE agents SET offline_alert = ? WHERE id = ?'),
-    // Agent chưa thu hồi, đã từng nối, chưa cảnh báo offline: ứng viên cho cảnh báo "mất kết nối lâu".
     agentOfflineCandidates: db.prepare(
       'SELECT id, name, last_seen FROM agents WHERE revoked = 0 AND offline_alert IS NULL AND last_seen IS NOT NULL AND last_seen < ?',
     ),
@@ -203,7 +192,6 @@ export function createMaster(opts = {}) {
     ),
     relInsert: db.prepare('INSERT INTO releases(version, sha256, size, manifest, sig, created_at, note) VALUES(?, ?, ?, ?, ?, ?, ?)'),
     relSetNote: db.prepare('UPDATE releases SET note = ? WHERE version = ?'),
-    // Phiên bản agent (chưa thu hồi) còn dùng: đang chạy, hoặc là đích cập nhật chưa xong (kể cả lỗi, để Thử lại được).
     relUsedVersions: db.prepare(
       `SELECT version AS v FROM agents WHERE revoked = 0 AND version IS NOT NULL
        UNION SELECT target_version FROM agents WHERE revoked = 0 AND target_version IS NOT NULL
@@ -224,7 +212,6 @@ export function createMaster(opts = {}) {
     jobRecent: db.prepare(
       'SELECT j.*, b.name AS batch_name FROM jobs j LEFT JOIN batches b ON b.id = j.batch_id ORDER BY j.created_at DESC, j.rowid DESC LIMIT ?',
     ),
-    // Số job đang dở theo agent (để biết agent rảnh hay bận).
     jobActiveByAgent: db.prepare(
       `SELECT agent_id, COUNT(*) AS n FROM jobs WHERE status IN ('queued', 'sent', 'running') AND expires_at > ?
        GROUP BY agent_id`,
@@ -246,7 +233,6 @@ export function createMaster(opts = {}) {
     jobRunning: db.prepare(
       "UPDATE jobs SET status = 'running', started_at = ? WHERE id = ? AND status IN ('queued', 'sent')",
     ),
-    // Cho phép kết quả đến muộn ghi đè 'expired' (agent đã chạy xong trong hạn nhưng báo về chậm).
     jobFinish: db.prepare(
       `UPDATE jobs SET status = ?, result = ?, error = ?, finished_at = ?, started_at = COALESCE(started_at, ?)
        WHERE id = ? AND status NOT IN ('ok', 'fail', 'needs_human')`,
@@ -259,7 +245,6 @@ export function createMaster(opts = {}) {
 
   const audit = (actor, action, detail) => st.audit.run(Date.now(), actor, action, JSON.stringify(detail ?? null));
 
-  // Khóa ký job của Master: sinh một lần, lưu trong DB.
   let keys;
   {
     const row = st.getMeta.get('signing_keys');
@@ -271,18 +256,11 @@ export function createMaster(opts = {}) {
     }
   }
 
-  /** agentId -> { ws, lastMsg } */
   const conns = new Map();
 
-  /**
-   * jobId -> tham số bí mật (ví dụ mật khẩu). CHỈ giữ trong bộ nhớ, không ghi DB, không trả qua API.
-   * Xóa khi job kết thúc hoặc hết hạn. Master khởi động lại thì mất: job đó báo fail để người giao lại.
-   */
   const jobSecrets = new Map();
   const LOST_SECRET = 'Master đã khởi động lại nên không còn mật khẩu của job này; hãy giao lại job';
 
-  // ---------- Điều phối job ----------
-  /** Job gửi cho agent: ghép lại tham số bí mật. Trả null nếu job cần bí mật mà đã mất. */
   function jobPayload(row) {
     const needsSecret = (TASK_CATALOG[row.type]?.secretParams ?? []).length > 0;
     const secrets = jobSecrets.get(row.id);
@@ -317,11 +295,9 @@ export function createMaster(opts = {}) {
     for (const row of st.jobPending.all(agentId, Date.now())) sendJob(conn, row);
   }
 
-  // ---------- Tự cập nhật agent ----------
   const releasesDir = path.join(path.resolve(cfg.dataDir), 'releases');
   const releaseFile = (v) => path.join(releasesDir, `${v}.zip`);
 
-  /** Gửi lệnh cập nhật nếu agent đang nối, có phiên bản đích mới hơn bản đang chạy và chưa thất bại. */
   function maybeSendUpdate(agentId) {
     const conn = conns.get(agentId);
     const row = st.agentGet.get(agentId);
@@ -333,7 +309,6 @@ export function createMaster(opts = {}) {
     return true;
   }
 
-  /** Agent vừa chào: đã chạy đúng (hoặc mới hơn) bản đích thì đánh dấu xong, chưa thì gửi lệnh cập nhật. */
   function onAgentHello(agentId) {
     const row = st.agentGet.get(agentId);
     if (!row?.target_version) return;
@@ -345,12 +320,10 @@ export function createMaster(opts = {}) {
       }
       return;
     }
-    // Agent nối lại bằng bản cũ khi đang giữa chừng (ví dụ bị tắt ngang): bắt đầu lại từ đầu.
     if (['draining', 'downloading', 'ready'].includes(row.update_state)) st.agentUpdateState.run('pending', null, Date.now(), agentId);
     maybeSendUpdate(agentId);
   }
 
-  // ---------- WebSocket cho agent ----------
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 
   wss.on('connection', (ws) => {
@@ -382,7 +355,6 @@ export function createMaster(opts = {}) {
         agentId = row.id;
         const old = conns.get(agentId);
         if (old) old.ws.close(CLOSE.REPLACED, 'replaced');
-        // selfUpdate: agent chạy dưới bộ giám sát (bản zip từ 0.2.0) nên tự cập nhật được.
         conn = { ws, lastMsg: Date.now(), selfUpdate: msg.selfUpdate === true };
         conns.set(agentId, conn);
 
@@ -397,13 +369,11 @@ export function createMaster(opts = {}) {
           JSON.stringify(caps),
           agentId,
         );
-        // Agent từ 0.3.1 gửi kèm kết quả tự tìm ứng dụng (PlayWin); agent cũ không gửi thì giữ nguyên.
         const apps = cleanApps(msg.apps);
         if (apps) saveApps(agentId, apps);
-        st.agentSetOfflineAlert.run(null, agentId); // nối lại: lần mất kết nối lâu sau sẽ cảnh báo lại
+        st.agentSetOfflineAlert.run(null, agentId);
         audit(`agent:${agentId}`, 'agent.connect', { version: cleanText(msg.version, 32) });
         ws.send(
-          // name: tên agent trên Master, agent hiện trên dòng trạng thái (tiêu đề cửa sổ).
           JSON.stringify({ t: 'welcome', v: PROTOCOL_VERSION, serverTime: Date.now(), heartbeatMs: cfg.heartbeatMs, name: row.name }),
         );
         dispatchPending(agentId);
@@ -440,7 +410,6 @@ export function createMaster(opts = {}) {
               log(`Job ${msg.jobId.slice(0, 8)} (${row.type}) -> ${msg.status}`);
             }
           }
-          // Luôn ack (kể cả trùng lặp hoặc job lạ) để agent xóa khỏi hộp thư đi.
           ws.send(JSON.stringify({ t: 'result_ack', jobId: msg.jobId }));
           break;
         }
@@ -449,7 +418,6 @@ export function createMaster(opts = {}) {
           const allowed = ['draining', 'downloading', 'ready', 'failed'];
           if (!row?.target_version || msg.version !== row.target_version || !allowed.includes(msg.state)) break;
           if (row.update_state === 'done') break;
-          // Đã thất bại thì giữ lý do đầu tiên (thường là lý do quay lui, rõ nhất) tới khi người quản trị bấm Thử lại.
           if (row.update_state === 'failed' && msg.state === 'failed') break;
           const error = msg.state === 'failed' ? cleanText(msg.error, 300) || 'Không rõ lỗi' : null;
           st.agentUpdateState.run(msg.state, error, Date.now(), agentId);
@@ -465,7 +433,6 @@ export function createMaster(opts = {}) {
           break;
         }
         case 'health': {
-          // Agent từ 0.4.0 tự kiểm sức khỏe máy. Nhật ký chỉ ghi khi chuyển sang có lỗi / hết lỗi.
           const h = cleanHealth(msg.health);
           if (!h) break;
           const row = st.agentGet.get(agentId);
@@ -497,7 +464,7 @@ export function createMaster(opts = {}) {
           } catch {
             old = null;
           }
-          if (old?.at === c.at) break; // gửi lại cùng một lần sập
+          if (old?.at === c.at) break;
           st.agentSetCrash.run(JSON.stringify(c), agentId);
           audit(`agent:${agentId}`, 'agent.crash', c);
           log(`Agent ${row?.name} đã sập lúc ${new Date(c.at).toLocaleString('vi-VN')}: ${c.message}`);
@@ -518,7 +485,6 @@ export function createMaster(opts = {}) {
     ws.on('error', () => {});
   });
 
-  // ---------- HTTP ----------
   async function readJson(req) {
     const chunks = [];
     let size = 0;
@@ -548,10 +514,6 @@ export function createMaster(opts = {}) {
     return Buffer.concat(chunks);
   }
 
-  /**
-   * File .update = một dòng JSON {format, version, protocol, createdAt} + "\n" + zip của thư mục versions/<v>.
-   * Trả { header, zip } hoặc ném HttpError 400.
-   */
   function parseUpdateFile(buf) {
     const nl = buf.subarray(0, 4096).indexOf(0x0a);
     let header;
@@ -589,8 +551,6 @@ export function createMaster(opts = {}) {
     }
   }
 
-  /** agentId -> số job đang dở (queued/sent/running chưa hết hạn). */
-  /** Gộp kết quả tìm ứng dụng mới vào cái đã lưu (tin chỉ có trình duyệt không xóa thông tin PlayWin). */
   function saveApps(agentId, apps) {
     const row = st.agentGet.get(agentId);
     let old = {};
@@ -616,20 +576,15 @@ export function createMaster(opts = {}) {
     createdAt: row.created_at,
     revoked: !!row.revoked,
     activeJobs: active.get(row.id) ?? 0,
-    // Rảnh = online, chưa thu hồi, không có job đang dở, không đang cập nhật: chỉ agent rảnh mới nhận đợt việc mới.
     idle: conns.has(row.id) && !row.revoked && !(active.get(row.id) ?? 0) && !UPDATE_BUSY_STATES.includes(row.update_state),
     selfUpdate: conns.has(row.id) ? conns.get(row.id).selfUpdate : null,
     targetVersion: row.target_version ?? null,
     updateState: row.update_state ?? null,
     updateError: row.update_error ?? null,
     updateAt: row.update_at ?? null,
-    // Kết quả agent tự tìm PlayWin: { path, source, version, others[], error } hoặc null (agent cũ).
     playwin: (row.apps ? JSON.parse(row.apps).playwin : null) ?? null,
-    // Kết quả agent tự tìm trình duyệt (Edge/Chrome): { channel, path, version, source, others[], error } hoặc null.
     browser: (row.apps ? JSON.parse(row.apps).browser : null) ?? null,
-    // Agent tự kiểm sức khỏe máy (từ 0.4.0): { at, checks: [{ id, level, value, msg }] } hoặc null.
     health: row.health ? JSON.parse(row.health) : null,
-    // Lần sập gần nhất agent báo: { at, version, kind, message, where } hoặc null.
     lastCrash: row.last_crash ? JSON.parse(row.last_crash) : null,
   });
 
@@ -642,10 +597,6 @@ export function createMaster(opts = {}) {
     note: row.note ?? '',
   });
 
-  /**
-   * Tự dọn bản phát hành cũ: giữ `releaseKeep` bản mới nhất và mọi bản agent còn dùng
-   * (đang chạy, kể cả agent offline, hoặc đang cập nhật lên). Trả danh sách phiên bản đã xóa.
-   */
   function pruneReleases() {
     const used = new Set(st.relUsedVersions.all().map((r) => r.v));
     const all = st.relList.all().map((r) => r.version).sort(compareVersions).reverse();
@@ -665,10 +616,6 @@ export function createMaster(opts = {}) {
 
   const workflowView = (row) => ({ id: row.id, name: row.name, steps: JSON.parse(row.steps), createdAt: row.created_at, updatedAt: row.updated_at });
 
-  /**
-   * Kiểm các bước của mẫu/đợt việc. withSecrets=false (mẫu): tham số bí mật được điền tạm giá trị giả để kiểm
-   * phần còn lại, rồi bị bỏ khi lưu. Trả [{type, params}] đã chuẩn hóa (vẫn còn bí mật nếu withSecrets).
-   */
   function validateSteps(steps, { withSecrets }) {
     if (!Array.isArray(steps) || steps.length < 1 || steps.length > 10) {
       throw new HttpError(400, 'invalid_steps', 'Cần 1-10 việc');
@@ -688,11 +635,9 @@ export function createMaster(opts = {}) {
     });
   }
 
-  /** Tạo một job (bí mật giữ trong bộ nhớ) và gửi ngay nếu agent đang nối. */
   function createJob(agent, type, params, { ttlSec = cfg.defaultJobTtlSec, batchId = null } = {}) {
     const id = crypto.randomUUID();
     const now = Date.now();
-    // Tham số bí mật (mật khẩu) không vào DB: DB chỉ lưu '***', bản thật giữ trong bộ nhớ tới khi job xong.
     const { publicParams, secrets } = splitSecretParams(type, params);
     if (Object.keys(secrets).length) jobSecrets.set(id, secrets);
     st.jobInsert.run(id, agent.id, type, JSON.stringify(publicParams), now, 'admin', now + ttlSec * 1000, batchId);
@@ -725,8 +670,6 @@ export function createMaster(opts = {}) {
 
     if (method === 'GET' && pathname === '/api/health') return sendJson(res, 200, { ok: true });
 
-    // Chế độ dev (mặc định TẮT): giao diện mở trên chính máy Master được tự đăng nhập, không cần gõ token.
-    // Chỉ trả token khi kết nối đến từ loopback VÀ Host là localhost/127.0.0.1 (chặn DNS rebinding).
     if (method === 'GET' && pathname === '/api/dev-login') {
       if (!cfg.devAutoLogin) throw new HttpError(404, 'not_found', 'Không tìm thấy');
       const ip = req.socket.remoteAddress ?? '';
@@ -738,7 +681,6 @@ export function createMaster(opts = {}) {
       return sendJson(res, 200, { token: cfg.adminToken });
     }
 
-    // Agent tự đăng ký bằng mã dùng một lần (không cần admin token).
     if (method === 'POST' && pathname === '/api/enroll') {
       const body = await readJson(req);
       if (typeof body.token !== 'string' || body.token.length < 16) {
@@ -749,9 +691,7 @@ export function createMaster(opts = {}) {
       if (!tok || tok.used_at || tok.expires_at <= Date.now()) {
         throw new HttpError(401, 'invalid_token', 'Mã enroll sai, đã dùng hoặc hết hạn');
       }
-      // Tên agent do Master đặt lúc tạo mã; tên agent gửi lên chỉ dùng cho mã cũ chưa có tên.
       const label = cleanText(tok.label);
-      // Kiểm trùng tên TRƯỚC khi dùng mã, để mã không bị mất khi trùng.
       if (label && st.agentNameTaken.get(label)) {
         throw new HttpError(409, 'agent_name_taken', `Đã có agent tên "${label}". Tạo mã mới với tên khác trên Master.`);
       }
@@ -784,7 +724,6 @@ export function createMaster(opts = {}) {
       });
     }
 
-    // ----- Agent tải bản cập nhật: xác thực bằng mã agent + secret, chỉ được tải đúng bản đích của mình -----
     const dlMatch = pathname.match(/^\/api\/agent\/releases\/([0-9.]{5,20})$/);
     if (method === 'GET' && dlMatch) {
       const id = req.headers['x-agent-id'];
@@ -801,13 +740,11 @@ export function createMaster(opts = {}) {
       return;
     }
 
-    // ----- Từ đây cần admin token -----
     requireAdmin(req);
 
     if (method === 'POST' && pathname === '/api/enroll-tokens') {
       const body = await readJson(req);
       const ttlMin = Number.isInteger(body.ttlMin) && body.ttlMin >= 1 && body.ttlMin <= 1440 ? body.ttlMin : 15;
-      // Master đặt tên agent ngay lúc tạo mã (body.name; body.label là tên cũ của trường này).
       const name = cleanText(body.name ?? body.label);
       if (!name) throw new HttpError(400, 'invalid_agent_name', 'Cần đặt tên agent (1-64 ký tự)');
       if (st.agentNameTaken.get(name)) throw new HttpError(409, 'agent_name_taken', `Đã có agent tên "${name}"`);
@@ -851,7 +788,6 @@ export function createMaster(opts = {}) {
       return sendJson(res, 201, jobView(st.jobGet.get(id)));
     }
 
-    // ---------- Đợt việc: giao nhiều việc cùng lúc cho MỘT agent đang rảnh ----------
     if (method === 'POST' && pathname === '/api/batches') {
       const body = await readJson(req);
       const agent = typeof body.agentId === 'string' ? st.agentGet.get(body.agentId) : null;
@@ -875,7 +811,6 @@ export function createMaster(opts = {}) {
       return sendJson(res, 201, { batchId, name, jobs: jobIds.map((id) => jobView(st.jobGet.get(id))) });
     }
 
-    // ---------- Xóa lịch sử: các job đã kết thúc ----------
     if (method === 'POST' && pathname === '/api/jobs/clear') {
       const r = st.jobClearFinished.run();
       st.batchClearEmpty.run();
@@ -883,7 +818,6 @@ export function createMaster(opts = {}) {
       return sendJson(res, 200, { deleted: Number(r.changes) });
     }
 
-    // ---------- Mẫu công việc (không lưu mật khẩu) ----------
     if (method === 'GET' && pathname === '/api/workflows') {
       return sendJson(res, 200, st.wfList.all().map(workflowView));
     }
@@ -932,13 +866,11 @@ export function createMaster(opts = {}) {
       return sendJson(res, 200, { ok: true });
     }
 
-    // ---------- Bản phát hành agent (tự cập nhật) ----------
     if (method === 'GET' && pathname === '/api/releases') {
       return sendJson(res, 200, st.relList.all().map(releaseView));
     }
     if (method === 'POST' && pathname === '/api/releases') {
       const { header, zip } = parseUpdateFile(await readRaw(req, MAX_RELEASE));
-      // Ghi chú: ô trên giao diện (?note=) ưu tiên, không có thì lấy ghi chú lúc đóng gói (--note).
       const note = cleanNote(url.searchParams.has('note') ? url.searchParams.get('note') : header.note);
       if (st.relGet.get(header.version)) throw new HttpError(409, 'release_exists', `Đã có bản ${header.version}`);
       const newest = st.relList.all().map((r) => r.version).sort(compareVersions).pop();
@@ -1054,7 +986,6 @@ export function createMaster(opts = {}) {
     if (!file.startsWith(webDir + path.sep)) throw new HttpError(404, 'not_found', 'Không tìm thấy trang');
     const isFile = (p) => fs.existsSync(p) && fs.statSync(p).isFile();
     if (!isFile(file)) {
-      // File tĩnh thiếu (có phần mở rộng) thì 404; đường dẫn trang (không đuôi) thì trả index.html để React tự điều hướng.
       if (path.extname(rel)) throw new HttpError(404, 'not_found', 'Không tìm thấy trang');
       file = index;
     }
@@ -1062,7 +993,6 @@ export function createMaster(opts = {}) {
       res.writeHead(503, { ...headers, 'content-type': MIME['.html'], 'cache-control': 'no-store' });
       return res.end(req.method === 'HEAD' ? undefined : NOT_BUILT_HTML);
     }
-    // File trong assets/ có mã băm trong tên: cache lâu dài; còn lại (index.html) luôn hỏi lại Master.
     const immutable = file.startsWith(path.join(webDir, 'assets') + path.sep);
     res.writeHead(200, {
       ...headers,
@@ -1090,7 +1020,6 @@ export function createMaster(opts = {}) {
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   });
 
-  // ---------- Dọn dẹp định kỳ ----------
   let sweeper = null;
   function sweep() {
     const now = Date.now();
@@ -1101,9 +1030,8 @@ export function createMaster(opts = {}) {
       if (!row || !['queued', 'sent', 'running'].includes(row.status)) jobSecrets.delete(id);
     }
     for (const [, c] of conns) {
-      if (now - c.lastMsg > cfg.heartbeatMs * 3) c.ws.terminate(); // 3 nhịp mất liên lạc = offline
+      if (now - c.lastMsg > cfg.heartbeatMs * 3) c.ws.terminate();
     }
-    // Agent mất kết nối lâu: ghi nhật ký một lần. Tính từ lúc Master chạy (Master vừa bật lại thì chờ agent nối lại đã).
     for (const a of st.agentOfflineCandidates.all(now - cfg.offlineAlertMs)) {
       if (conns.has(a.id) || now - Math.max(a.last_seen, startedAt) < cfg.offlineAlertMs) continue;
       st.agentSetOfflineAlert.run(now, a.id);

@@ -1,9 +1,7 @@
 export const PROTOCOL_VERSION = 1;
 
-/** Trạng thái kết thúc của job (không chuyển tiếp nữa, trừ kết quả muộn ghi đè 'expired'). */
 export const FINAL_STATUSES = ['ok', 'fail', 'needs_human'];
 
-/** Mã đóng WebSocket do Master dùng. */
 export const CLOSE = {
   HELLO_TIMEOUT: 4001,
   BAD_JSON: 4002,
@@ -14,21 +12,12 @@ export const CLOSE = {
   REVOKED: 4007,
 };
 
-/**
- * Tự cập nhật agent. Tin nhắn: Master -> agent { t:'update', release, sig };
- * agent -> Master { t:'update_status', version, state, error? }. Trạng thái lưu trên Master:
- *   pending (đã chọn, chờ agent nhận) -> draining (chờ job xong) -> downloading -> ready (thoát để đổi bản)
- *   -> done (agent nối lại bằng bản mới) | failed (kèm lỗi; quản trị viên bấm Thử lại).
- */
 export const UPDATE_STATES = ['pending', 'draining', 'downloading', 'ready', 'done', 'failed'];
-/** Trạng thái làm agent bị coi là bận (không nhận đợt việc mới). */
 export const UPDATE_BUSY_STATES = ['draining', 'downloading', 'ready'];
-/** Mã thoát agent báo bộ giám sát: đã tải và kiểm xong bản mới, hãy đổi bản. */
 export const EXIT_UPDATE = 10;
 
 const MAC_RE = /^[0-9a-f]{12}$/;
 
-/** Chuẩn hóa MAC: chấp nhận AA-BB-.., aa:bb:.., aabb.. -> 'aa:bb:cc:dd:ee:ff'. Trả null nếu sai. */
 export function normalizeMac(input) {
   const hex = String(input ?? '')
     .toLowerCase()
@@ -37,7 +26,6 @@ export function normalizeMac(input) {
   return hex.match(/.{2}/g).join(':');
 }
 
-/** Kiểm tra tham số chung của các tác vụ đăng nhập: username, password (bí mật), dryRun. */
 function validateLoginParams(params) {
   if (params === null || typeof params !== 'object' || Array.isArray(params)) {
     return { ok: false, error: 'params phải là object' };
@@ -57,15 +45,10 @@ function validateLoginParams(params) {
   return { ok: true, params: out };
 }
 
-/**
- * Danh mục tác vụ: Master chỉ giao, Agent chỉ chạy các loại có trong đây (whitelist).
- * Thêm tác vụ mới = thêm một mục ở đây + một file handler trong apps/agent/src/tasks.
- */
 export const TASK_CATALOG = {
   'net.mac.read': {
     title: 'Đọc địa chỉ MAC (chỉ đọc)',
     readOnly: true,
-    /** Trả { ok:true, params } đã chuẩn hóa, hoặc { ok:false, error }. */
     validate(params = {}) {
       if (params === null || typeof params !== 'object' || Array.isArray(params)) {
         return { ok: false, error: 'params phải là object' };
@@ -107,24 +90,18 @@ export const TASK_CATALOG = {
   'app.playwin.login': {
     title: 'Mở và đăng nhập PlayWin',
     readOnly: false,
-    /**
-     * Tham số bí mật: Master không lưu vào DB, không trả qua API/giao diện, chỉ giữ trong bộ nhớ
-     * tới khi job kết thúc. Agent không ghi ra log hay state.json.
-     */
     secretParams: ['password'],
     validate: (params = {}) => validateLoginParams(params),
   },
 
   'web.viva88.credit': {
     title: 'Viva88: đăng nhập, lấy credit, đăng xuất',
-    // Chỉ đọc số liệu tài khoản, không đặt cược/không đổi gì; nhưng có đăng nhập vào tài khoản thật.
     readOnly: false,
     secretParams: ['password'],
     validate: (params = {}) => validateLoginParams(params),
   },
 };
 
-/** Tách tham số thành phần công khai (thay bí mật bằng '***') và phần bí mật. */
 export function splitSecretParams(type, params) {
   const names = TASK_CATALOG[type]?.secretParams ?? [];
   const publicParams = { ...params };

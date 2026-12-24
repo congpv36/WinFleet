@@ -1,7 +1,3 @@
-// Tự cập nhật agent (chỉ khi chạy dưới bộ giám sát launcher.js của bản zip).
-// Luồng: kiểm chữ ký Master + phiên bản -> ngừng nhận job, chờ job đang chạy xong -> tải -> kiểm kích thước, sha256
-// -> giải nén vào versions/.tam-<v> -> kiểm nội dung -> đổi tên thành versions/<v> + đánh dấu .verified
-// -> báo "ready" và thoát mã EXIT_UPDATE để bộ giám sát đổi sang bản mới.
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -11,7 +7,6 @@ import { compareVersions, isVersion, verifyRelease } from '@opshub/shared';
 export const DRAIN_MAX_MS = 15 * 60_000;
 export const BAD_VERSIONS_FILE = 'bad-versions.json';
 
-/** Danh sách bản bộ giám sát đã phải quay lui (bản lỗi): không cập nhật lên các bản này nữa. */
 export function readBadVersions(installDir) {
   try {
     const v = JSON.parse(fs.readFileSync(path.join(installDir, BAD_VERSIONS_FILE), 'utf8'));
@@ -21,7 +16,6 @@ export function readBadVersions(installDir) {
   }
 }
 
-/** Giải nén zip bằng tar.exe có sẵn của Windows (bsdtar); máy khác dùng tar (bsdtar trên macOS, cần unzip được). */
 export function extractZip(zipFile, destDir) {
   fs.mkdirSync(destDir, { recursive: true });
   const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
@@ -29,7 +23,6 @@ export function extractZip(zipFile, destDir) {
   if (r.status !== 0) throw new Error(`Giải nén thất bại: ${r.error?.message ?? r.stderr?.trim() ?? 'không rõ'}`);
 }
 
-/** Kiểm thư mục bản mới: có điểm chạy của agent và phiên bản trong code khớp phiên bản đã ký. */
 export function checkVersionDir(dir, version) {
   const entry = path.join(dir, 'agent', 'src', 'index.js');
   if (!fs.existsSync(entry)) throw new Error('Gói cập nhật thiếu agent/src/index.js');
@@ -39,15 +32,11 @@ export function checkVersionDir(dir, version) {
   if (!m || m[1] !== version) throw new Error(`Phiên bản trong gói (${m?.[1] ?? '?'}) khác phiên bản đã ký (${version})`);
 }
 
-/**
- * api: { cfg (agent.json), version, log, send, setDraining, waitIdle, installDir, exit, fetch?, extract? }
- * installDir = thư mục cài (có versions/); không có thì agent không chạy dưới bộ giám sát -> báo không hỗ trợ.
- */
 export function createUpdater(api) {
   const fetchFn = api.fetch ?? globalThis.fetch;
   const extract = api.extract ?? extractZip;
   const drainMaxMs = api.drainMaxMs ?? DRAIN_MAX_MS;
-  let busy = null; // phiên bản đang cập nhật
+  let busy = null;
   let cancelled = false;
 
   const status = (version, state, error) => api.send({ t: 'update_status', version, state, ...(error ? { error } : {}) });
@@ -122,11 +111,10 @@ export function createUpdater(api) {
 
   return {
     enabled: !!api.installDir,
-    /** Tin { t:'update', release, sig } từ Master. Trả Promise (để test chờ được). */
     async handle(msg) {
       const release = msg?.release;
       if (!release || typeof release !== 'object') return;
-      if (busy) return; // đang cập nhật: bỏ qua lệnh lặp
+      if (busy) return;
       const err = precheck(release, msg.sig);
       if (err) {
         api.log(`Bỏ qua bản cập nhật ${release.version ?? '?'}: ${err}`);

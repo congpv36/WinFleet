@@ -1,19 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-/**
- * Agent tự tìm trình duyệt để mở trang web nhà cái (Viva88...). Agent không mang trình duyệt riêng:
- * dùng Microsoft Edge hoặc Google Chrome đã cài trên máy, qua "channel" của playwright-core.
- *
- * Thứ tự:
- *   1. config : OPSHUB_BROWSER_CHANNEL (đặt từ browserChannel trong agent.config.json). Có cấu hình mà
- *               trình duyệt đó không có trên máy thì báo lỗi, KHÔNG tự đổi sang trình duyệt khác.
- *   2. msedge : Microsoft Edge (Program Files (x86), Program Files, %LOCALAPPDATA%)
- *   3. chrome : Google Chrome (Program Files, Program Files (x86), %LOCALAPPDATA%)
- * Đúng các chỗ playwright-core tìm khi mở theo channel, nên tìm thấy ở đây là mở được.
- * Phiên bản lấy từ tên thư mục con dạng 159.0.4402.78 cạnh file exe (lấy số lớn nhất); không gọi PowerShell.
- */
-
 export const BROWSERS = {
   msedge: { name: 'Microsoft Edge', exe: 'msedge.exe', sub: ['Microsoft', 'Edge', 'Application'], bases: ['ProgramFiles(x86)', 'ProgramFiles', 'LOCALAPPDATA'] },
   chrome: { name: 'Google Chrome', exe: 'chrome.exe', sub: ['Google', 'Chrome', 'Application'], bases: ['ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA'] },
@@ -47,7 +34,6 @@ export function realBrowserProbe() {
   };
 }
 
-/** Tìm một trình duyệt theo channel: trả { channel, name, path, version } hoặc null. */
 export function findChannel(channel, { env, probe }) {
   const b = BROWSERS[channel];
   if (!b) return null;
@@ -63,14 +49,9 @@ export function findChannel(channel, { env, probe }) {
   return null;
 }
 
-/**
- * Trả { channel, name, path, version, source: 'config'|'auto', others: [...] }
- * hoặc { channel: null, ..., error } khi không có trình duyệt dùng được.
- */
 export function locateBrowser({ env = process.env, platform = process.platform, probe = realBrowserProbe() } = {}) {
   const notFound = (error) => ({ channel: null, name: null, path: null, version: null, source: null, others: [], error });
   if (platform !== 'win32') {
-    // Ngoài Windows (máy dev/test): để playwright-core tự tìm theo channel cấu hình.
     const channel = String(env.OPSHUB_BROWSER_CHANNEL ?? '').trim() || 'msedge';
     return { channel, name: BROWSERS[channel]?.name ?? channel, path: null, version: null, source: 'config', others: [] };
   }

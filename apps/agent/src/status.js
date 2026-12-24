@@ -1,5 +1,3 @@
-// Dòng trạng thái tóm tắt của agent, hiện trên thanh tiêu đề cửa sổ (Run-Agent.bat hoặc terminal).
-// Hàm định dạng thuần, không phụ thuộc trạng thái agent, để test được.
 import { CLOSE } from '@opshub/shared';
 
 const RESULT = { ok: 'xong', fail: 'lỗi', needs_human: 'cần người' };
@@ -30,16 +28,10 @@ function workText(s) {
   return `Đang chạy ${n} việc: ${s.running.join(', ')}${s.queued ? ` (+${s.queued} chờ)` : ''}`;
 }
 
-/**
- * Trạng thái -> một dòng. s = { name, version, conn: 'connecting'|'connected'|'reconnecting', attempt, closeCode,
- * running: [loại việc], queued, update: {version, state}|null, lastJob: {type, status, at}|null,
- * health: {errors, warns}|null }.
- */
 export function formatStatus(s) {
   const parts = ['WinFleet Agent'];
   if (s.name) parts.push(s.name);
   parts.push(connText(s), workText(s));
-  // Tự kiểm sức khỏe máy có vấn đề: nhắc ngay trên tiêu đề (chi tiết xem trên trang Agent của Master).
   if (s.health?.errors) parts.push(`⚠ Máy có ${s.health.errors} lỗi`);
   else if (s.health?.warns) parts.push(`⚠ ${s.health.warns} cảnh báo`);
   if (s.lastJob) parts.push(`Việc cuối: ${s.lastJob.type} ${RESULT[s.lastJob.status] ?? s.lastJob.status} lúc ${hhmm(s.lastJob.at)}`);
@@ -47,11 +39,9 @@ export function formatStatus(s) {
   return parts.join(' | ');
 }
 
-/** Đặt tiêu đề cửa sổ console. Lỗi (không có console) thì bỏ qua. */
 export function setWindowTitle(text) {
   try {
     process.title = text;
   } catch {
-    /* không có cửa sổ */
   }
 }

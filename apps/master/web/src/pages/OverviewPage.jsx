@@ -17,7 +17,6 @@ export function OverviewPage({ state, navigate, openJob }) {
   const active = jobs.filter((j) => ACTIVE_STATUSES.includes(j.status)).length;
   const problems = jobs.filter((j) => j.status === 'fail' || j.status === 'needs_human').length;
   const names = new Map(agents.map((a) => [a.id, a.name]));
-  // Máy cần người kiểm tra: agent tự báo lỗi/cảnh báo, chưa từng kết nối, hoặc mất kết nối lâu.
   const sick = live.filter((a) => needsCheck(a, state?.serverTime)).length;
   const healthDlg = useHealthDialog();
 

@@ -1,4 +1,3 @@
-// Cài đặt giao diện: ngôn ngữ và sáng/tối. Lưu trên trình duyệt này (localStorage), không lưu trên Master.
 import { Check, Languages, Monitor, Moon, Palette, Sun } from 'lucide-react';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { Card, CardHeader } from '../components/ui/index.js';

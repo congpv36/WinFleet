@@ -1,4 +1,3 @@
-// Hộp thoại, ngăn kéo bên phải và hộp xác nhận. Esc để đóng, khóa cuộn nền, focus vào hộp khi mở.
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, X } from 'lucide-react';
@@ -100,7 +99,6 @@ export function ConfirmDialog({ open, title, message, confirmLabel, danger, load
       title={title}
       footer={
         <>
-          {/* Hộp nguy hiểm: focus sẵn ở Hủy để lỡ bấm Enter không thực hiện thao tác không hoàn tác được. */}
           <Button onClick={onCancel} data-autofocus={danger ? true : undefined}>
             {t('common.cancel')}
           </Button>

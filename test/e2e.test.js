@@ -99,8 +99,8 @@ test('enroll, kết nối, chạy net.mac.read và nhận kết quả đúng', a
 
   assert.equal(job.status, 'ok');
   const names = job.result.adapters.map((a) => a.name);
-  assert.deepEqual(names, ['Ethernet', 'Ethernet 2']); // loopback bị loại
-  assert.equal(job.result.adapters[0].mac, 'aa:bb:cc:00:00:01'); // chuẩn hóa chữ thường
+  assert.deepEqual(names, ['Ethernet', 'Ethernet 2']);
+  assert.equal(job.result.adapters[0].mac, 'aa:bb:cc:00:00:01');
   assert.deepEqual(job.result.adapters[0].ipv4, ['10.0.0.5']);
 });
 
@@ -143,17 +143,16 @@ test('store-and-forward: kết quả đã lưu được gửi lại và job khô
   const created = await api('/api/jobs', { method: 'POST', body: { agentId: cfg.agentId, type: 'net.mac.read' } });
   const id = created.body.id;
 
-  // Giả lập: agent đã chạy xong job trước khi mất mạng, kết quả nằm trong hộp thư đi.
   const seeded = { t: 'result', jobId: id, status: 'ok', data: { marker: 'SEEDED' }, error: null, startedAt: 1, finishedAt: 2 };
   fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ done: { [id]: seeded }, order: [id], outbox: [id] }));
   const again = createAgent({ dir, log: silent, reconnectMinMs: 50, context: { networkInterfaces: () => FAKE_NICS } });
   agents.push(again);
-  void agent; // agent gốc (chưa start) không dùng
+  void agent;
   again.start();
 
   const job = await waitFinal(id);
   assert.equal(job.status, 'ok');
-  assert.equal(job.result.marker, 'SEEDED'); // kết quả cũ, không phải kết quả chạy mới
+  assert.equal(job.result.marker, 'SEEDED');
   await waitFor(() => JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')).outbox.length === 0);
 });
 
@@ -165,13 +164,11 @@ test('mã enroll chỉ dùng được một lần', async () => {
 });
 
 test('tên agent do Master đặt lúc tạo mã: bắt buộc, không trùng, agent không đổi được', async () => {
-  // Thiếu tên: 400, không tạo mã.
   for (const b of [{}, { name: '   ' }, { name: '\u0001\u0002' }]) {
     const r = await api('/api/enroll-tokens', { method: 'POST', body: b });
     assert.equal(r.status, 400, JSON.stringify(b));
     assert.equal(r.body.error, 'invalid_agent_name');
   }
-  // Tên Master đặt thắng tên agent gửi lên; Master trả tên cho agent.
   const t1 = (await api('/api/enroll-tokens', { method: 'POST', body: { name: '  TEN-MASTER  ' } })).body;
   assert.equal(t1.name, 'TEN-MASTER');
   const cfg = await enroll({ masterUrl: base, token: t1.token, name: 'TEN-AGENT-TU-DAT', dir: mkdtemp('agent') });
@@ -180,17 +177,14 @@ test('tên agent do Master đặt lúc tạo mã: bắt buộc, không trùng, a
   assert.equal(agents.find((a) => a.id === cfg.agentId).name, 'TEN-MASTER');
   assert.ok(!agents.some((a) => a.name === 'TEN-AGENT-TU-DAT'));
 
-  // Trùng tên agent đang có (không phân biệt hoa thường): 409 lúc tạo mã.
   const dup = await api('/api/enroll-tokens', { method: 'POST', body: { name: 'ten-master' } });
   assert.equal(dup.status, 409);
   assert.equal(dup.body.error, 'agent_name_taken');
 
-  // Hai mã cùng tên: mã thứ hai bị từ chối lúc enroll (409) và KHÔNG bị dùng mất.
   const a2 = (await api('/api/enroll-tokens', { method: 'POST', body: { name: 'HAI-MA' } })).body;
   const b2 = (await api('/api/enroll-tokens', { method: 'POST', body: { name: 'HAI-MA' } })).body;
   const first = await enroll({ masterUrl: base, token: a2.token, dir: mkdtemp('agent') });
   await assert.rejects(enroll({ masterUrl: base, token: b2.token, dir: mkdtemp('agent') }), /Enroll thất bại \(409\): Đã có agent tên "HAI-MA"/);
-  // Thu hồi agent cũ thì tên được dùng lại; mã thứ hai vẫn còn hiệu lực.
   assert.equal((await api(`/api/agents/${first.agentId}/revoke`, { method: 'POST', body: {} })).status, 200);
   const second = await enroll({ masterUrl: base, token: b2.token, dir: mkdtemp('agent') });
   assert.equal(second.name, 'HAI-MA');
@@ -238,7 +232,7 @@ test('thu hồi agent: bị ngắt, không kết nối lại, không giao job m�
   await waitFor(async () => (await api('/api/state')).body.agents.find((a) => a.id === cfg.agentId)?.online);
   assert.equal((await api(`/api/agents/${cfg.agentId}/revoke`, { method: 'POST', body: {} })).status, 200);
   await waitFor(async () => !(await api('/api/state')).body.agents.find((a) => a.id === cfg.agentId).online);
-  await sleep(400); // agent thử lại vài lần nhưng bị từ chối
+  await sleep(400);
   assert.equal((await api('/api/state')).body.agents.find((a) => a.id === cfg.agentId).online, false);
   const job = await api('/api/jobs', { method: 'POST', body: { agentId: cfg.agentId, type: 'net.mac.read' } });
   assert.equal(job.status, 409);
@@ -267,12 +261,10 @@ test('normalizeMac chấp nhận các dạng thường gặp trong Sheet', () =>
 test('agent báo kết quả tự tìm PlayWin: Master làm sạch, lưu, hiện ở agent; agent cũ thì null', async () => {
   const agentRow = async (id) => (await api('/api/state')).body.agents.find((a) => a.id === id);
 
-  // Agent cũ (không có detectApps): playwin null.
   const old = await newAgent({ name: 'APPS-CU' });
   await waitFor(async () => (await agentRow(old.cfg.agentId))?.online);
   assert.equal((await agentRow(old.cfg.agentId)).playwin, null);
 
-  // Agent mới: tìm ở nền sau welcome rồi gửi tin 'apps'. Dữ liệu bẩn bị làm sạch.
   const { body } = await api('/api/enroll-tokens', { method: 'POST', body: { name: 'APPS-MOI' } });
   const dir = mkdtemp('agent');
   const cfg = await enroll({ masterUrl: base, token: body.token, dir });
@@ -301,14 +293,12 @@ test('agent báo kết quả tự tìm PlayWin: Master làm sạch, lưu, hiện
   agent.stop();
   await waitFor(async () => !(await agentRow(cfg.agentId)).online);
 
-  // hello có sẵn trường apps (agent nối lại mang kết quả lần trước) cũng được lưu.
   const { secret } = JSON.parse(fs.readFileSync(path.join(dir, 'agent.json'), 'utf8'));
   const ws = new WebSocket(base.replace('http', 'ws') + '/agent');
   await new Promise((r) => ws.on('open', r));
   ws.send(JSON.stringify({ t: 'hello', v: 1, agentId: cfg.agentId, secret, version: '0.3.1', capabilities: ['app.playwin.login'], apps: { playwin: { path: 'C:\\PlayWin\\PlayWin.exe', source: 'registry', version: '1.6.2.0' } } }));
   const a2 = await waitFor(async () => ((await agentRow(cfg.agentId))?.playwin?.path === 'C:\\PlayWin\\PlayWin.exe' ? agentRow(cfg.agentId) : null));
   assert.equal(a2.playwin.source, 'registry');
-  // Tin 'apps' sau đó: không thấy PlayWin.
   ws.send(JSON.stringify({ t: 'apps', apps: { playwin: { path: null, error: 'Không tìm thấy PlayWin (giả)' } } }));
   const a3 = await waitFor(async () => {
     const a = await agentRow(cfg.agentId);
@@ -316,7 +306,6 @@ test('agent báo kết quả tự tìm PlayWin: Master làm sạch, lưu, hiện
   });
   assert.equal(a3.playwin.error, 'Không tìm thấy PlayWin (giả)');
   assert.deepEqual(a3.playwin.others, []);
-  // Tin chỉ có trình duyệt: gộp, không làm mất thông tin PlayWin; làm sạch trình duyệt.
   ws.send(JSON.stringify({ t: 'apps', apps: { browser: { channel: 'msedge', path: 'C:\\Edge\\msedge.exe', version: '159.0.4402.78', source: 'auto', others: [{ channel: 'chrome', version: '1' }, { channel: 'firefox' }] } } }));
   const a4 = await waitFor(async () => {
     const a = await agentRow(cfg.agentId);
@@ -332,7 +321,6 @@ test('agent báo kết quả tự tìm PlayWin: Master làm sạch, lưu, hiện
   });
   assert.equal(a5.browser.error, 'Máy chưa cài (giả)');
 
-  // Dữ liệu sai dạng không ghi đè.
   ws.send(JSON.stringify({ t: 'apps', apps: 'rac' }));
   ws.send(JSON.stringify({ t: 'apps', apps: { playwin: [1, 2] } }));
   await sleep(150);

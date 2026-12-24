@@ -1,5 +1,3 @@
-// Test agent tự tìm PlayWin (playwin-locate.js) bằng máy GIẢ: Registry, shortcut, tiến trình, ổ đĩa đều giả.
-// Có thêm một test chạy thật trên Windows nhưng không giả định máy test có PlayWin.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { locatePlaywin, parseDisplayIcon, folderCandidates } from '../apps/agent/src/tasks/playwin-locate.js';
@@ -7,10 +5,6 @@ import { locatePlaywin, parseDisplayIcon, folderCandidates } from '../apps/agent
 const ENV = { ProgramFiles: 'C:\\Program Files', 'ProgramFiles(x86)': 'C:\\Program Files (x86)', LOCALAPPDATA: 'C:\\Users\\gia\\AppData\\Local' };
 const PW = (product = 'PlayWin', version = '1.6.2.0') => ({ product, version });
 
-/**
- * Máy giả. files: { 'đường dẫn': {product, version} } là các file có thật trên máy giả.
- * scan: phần PowerShell trả (registry/shortcut/running); info tự sinh từ files như PowerShell thật.
- */
 function fakeMachine({ files = {}, registry = [], shortcut = [], running = [], drives = ['C:\\'], scanFails = false } = {}) {
   const has = (p) => Object.keys(files).find((k) => k.toLowerCase() === String(p).toLowerCase());
   const calls = { scan: 0, extra: null };

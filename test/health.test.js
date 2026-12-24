@@ -1,4 +1,3 @@
-// Agent tự kiểm sức khỏe máy, kiểm trước khi chạy job, lệch giờ, file trạng thái hỏng, báo lý do sập; Master lưu, ghi nhật ký.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -39,7 +38,6 @@ async function waitFor(fn, ms = 5000) {
   }
 }
 
-/** Máy giả: mặc định mọi thứ ổn; o đổi từng phép đo. Đối tượng sửa được giữa chừng (o.set). */
 function fakeProbe(o = {}) {
   const v = { release: '10.0.20348', mem: 8 * GB, disk: 50 * GB, writeErr: null, session: { name: 'Console', id: 1, locked: false }, ...o };
   return {
@@ -54,13 +52,10 @@ function fakeProbe(o = {}) {
 }
 const lv = (h) => Object.fromEntries(h.checks.map((c) => [c.id, c.level]));
 
-// ---------------- Kiểm từng mục (máy giả) ----------------
-
 test('tự kiểm: máy ổn thì mọi mục ok; thiếu dữ liệu thì bỏ mục', async () => {
   const h = await checkHealth({ dirs: ['X'], clockOffsetMs: 500, probe: fakeProbe() });
   assert.deepEqual(lv(h), { clock: 'ok', disk: 'ok', write: 'ok', state: 'ok', session: 'ok', memory: 'ok', os: 'ok', crash: 'ok' });
   assert.ok(h.checks.every((c) => typeof c.msg === 'string'));
-  // Chưa nối Master (chưa biết lệch giờ), không phải Windows: không có mục đồng hồ, phiên.
   const h2 = await checkHealth({ dirs: ['X'], probe: { ...fakeProbe(), platform: 'linux' } });
   assert.equal(lv(h2).clock, undefined);
   assert.equal(lv(h2).session, undefined);
@@ -142,8 +137,6 @@ test('dòng trạng thái cửa sổ agent nhắc lỗi máy', () => {
   assert.doesNotMatch(formatStatus({ ...s, health: null }), /⚠/);
 });
 
-// ---------------- File trạng thái, lý do sập ----------------
-
 test('state.json hỏng: giữ lại thành state.corrupt-*.json, bắt đầu trống, báo lỗi; ghi lỗi không làm sập agent', () => {
   const dir = mkdtemp('state');
   fs.writeFileSync(path.join(dir, 'state.json'), '{"done": {"a": 1}, "order": [');
@@ -156,18 +149,15 @@ test('state.json hỏng: giữ lại thành state.corrupt-*.json, bắt đầu t
   assert.deepEqual(st.pending(), []);
   assert.match(logs.join('\n'), /bị hỏng/);
 
-  // Sai cấu trúc (JSON hợp lệ nhưng không phải trạng thái) cũng coi là hỏng.
   const dir2 = mkdtemp('state');
   fs.writeFileSync(path.join(dir2, 'state.json'), '[1,2,3]');
   assert.ok(openState(dir2).health().corrupt);
-  // File tốt: không cờ.
   const dir3 = mkdtemp('state');
   openState(dir3).putResult('j1', { t: 'result', jobId: 'j1' });
   const ok = openState(dir3);
   assert.equal(ok.health().corrupt, null);
   assert.equal(ok.getDone('j1').jobId, 'j1');
 
-  // Ghi lỗi (giả bằng một thư mục trùng tên file tạm): không ném lỗi, báo saveError; ghi lại được thì hết.
   const dir4 = mkdtemp('state');
   fs.mkdirSync(path.join(dir4, 'state.json.tmp'));
   const st4 = openState(dir4);
@@ -196,7 +186,6 @@ test('lý do sập: ghi, đọc, đánh dấu đã gửi, lấy lần gần nh�
 
 test('agent sập vì lỗi không bắt: ghi last-crash.json và thoát mã 4 (bộ giám sát chạy lại), không phải mã 1', async () => {
   const dir = mkdtemp('crash-run');
-  // Danh tính giả trỏ tới cổng không có Master: agent vẫn chạy, nối thất bại, rồi sập theo lệnh thử.
   fs.writeFileSync(
     path.join(dir, 'agent.json'),
     JSON.stringify({ agentId: '00000000-0000-4000-8000-000000000000', secret: 'x', masterUrl: 'http://127.0.0.1:9', masterPublicKey: 'x', name: 'SAP' }),
@@ -222,12 +211,9 @@ test('agent sập vì lỗi không bắt: ghi last-crash.json và thoát mã 4 (
   assert.equal(c.kind, 'uncaughtException');
   assert.ok(c.version);
   assert.ok(!fs.existsSync(path.join(dir, 'agent.lock')), 'khóa được nhả để lần chạy lại lấy được');
-  // Đã có lần sập ghi lại: lệnh thử không sập nữa (agent chạy bình thường tới khi bị tắt).
   const r2 = await run();
   assert.notEqual(r2.code, 4);
 });
-
-// ---------------- Với Master ----------------
 
 let master;
 let base;
@@ -276,7 +262,7 @@ test('Master nhận kết quả tự kiểm: lưu, hiện ở agent; nhật ký 
   });
   assert.ok(Number.isFinite(a1.health.at));
   assert.ok(a1.health.checks.find((c) => c.id === 'disk').msg.length > 10);
-  await sleep(400); // vài lần kiểm định kỳ, kết quả không đổi
+  await sleep(400);
   assert.equal((await auditOf(cfg.agentId, 'agent.health_error')).length, 1, 'không ghi lặp');
   const { detail } = (await auditOf(cfg.agentId, 'agent.health_error'))[0];
   assert.deepEqual(detail.errors.map((e) => e.id), ['disk']);
@@ -348,7 +334,6 @@ test('lệch giờ: máy chạy sai giờ 2 tiếng (nhanh hoặc chậm) vẫn 
 });
 
 test('lệch giờ phía agent: hạn job so theo giờ Master; job hết hạn thật bị từ chối kèm độ lệch', async () => {
-  // Master giả (khóa ký riêng) để gửi job có hạn tùy ý.
   const keys = generateKeyPair();
   const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' });
   await new Promise((r) => wss.on('listening', r));
@@ -365,7 +350,6 @@ test('lệch giờ phía agent: hạn job so theo giờ Master; job hết hạn 
   const dir = mkdtemp('agent-gio');
   const agentId = '11111111-1111-4111-8111-111111111111';
   fs.writeFileSync(path.join(dir, 'agent.json'), JSON.stringify({ agentId, secret: 's', masterUrl: `http://127.0.0.1:${wss.address().port}`, masterPublicKey: keys.publicKey, name: 'GIO' }));
-  // Giờ máy chạy nhanh 2 tiếng.
   const agent = createAgent({ dir, log: silent, health: false, now: () => Date.now() + 2 * 3600_000, context: { networkInterfaces: () => FAKE_NICS } });
   agents.push(agent);
   agent.start();
@@ -401,10 +385,8 @@ test('agent báo lần sập trước khi nối lại: Master lưu, ghi nhật k
   await waitFor(async () => (await auditOf(cfg.agentId, 'agent.crash')).length === 1);
   assert.equal(pendingCrash(dir), null, 'đã gửi thì không gửi lại');
   assert.ok(fs.existsSync(path.join(dir, 'last-crash.sent.json')));
-  // Mục kiểm "sập gần đây" là cảnh báo.
   await waitFor(async () => (await agentRow(cfg.agentId)).health?.checks.find((c) => c.id === 'crash')?.level === 'warn');
 
-  // Gửi lại cùng một lần sập (giả agent không kịp đổi tên file): Master không ghi trùng.
   const { secret } = JSON.parse(fs.readFileSync(path.join(dir, 'agent.json'), 'utf8'));
   const sent = JSON.parse(fs.readFileSync(path.join(dir, 'last-crash.sent.json'), 'utf8'));
   const ws = new WebSocket(base.replace('http', 'ws') + '/agent');

@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
 
-/** JSON ổn định (khóa sắp xếp) để cùng một job luôn ra cùng một chuỗi byte khi ký/kiểm. */
 export function stableStringify(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
   if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']';
@@ -10,7 +9,6 @@ export function stableStringify(value) {
   return '{' + keys.map((k) => JSON.stringify(k) + ':' + stableStringify(value[k])).join(',') + '}';
 }
 
-/** Cặp khóa Ed25519 của Master. Khóa riêng ký job, khóa công khai phát cho agent lúc enroll. */
 export function generateKeyPair() {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   return {
@@ -48,11 +46,6 @@ export function safeEqualHex(a, b) {
   return A.length === B.length && crypto.timingSafeEqual(A, B);
 }
 
-// ---------- Bản phát hành agent (tự cập nhật) ----------
-/**
- * Chữ ký bản phát hành dùng tiền tố riêng (tách miền), nên chữ ký job không bao giờ dùng được làm chữ ký
- * bản cập nhật và ngược lại, kể cả khi cùng một khóa Master ký cả hai.
- */
 export const RELEASE_KIND = 'agent-release';
 const RELEASE_DOMAIN = 'opshub:agent-release:v1\n';
 
@@ -75,7 +68,6 @@ export function verifyRelease(manifest, signatureB64, publicKeyPem) {
 const VERSION_RE = /^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
 export const isVersion = (v) => typeof v === 'string' && VERSION_RE.test(v);
 
-/** So sánh phiên bản x.y.z: âm nếu a < b, 0 nếu bằng, dương nếu a > b. Sai định dạng thì ném lỗi. */
 export function compareVersions(a, b) {
   if (!isVersion(a) || !isVersion(b)) throw new Error(`Phiên bản không hợp lệ: ${a} / ${b}`);
   const x = a.split('.').map(Number);

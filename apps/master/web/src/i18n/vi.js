@@ -1,5 +1,3 @@
-// Từ điển tiếng Việt (ngôn ngữ mặc định). Khóa phải khớp với en.js (test/web-ui.test.js kiểm).
-// Giá trị là chuỗi ({tên} để chèn biến) hoặc hàm nhận object biến.
 export const vi = {
   locale: 'vi-VN',
   common: {
@@ -459,7 +457,6 @@ export const vi = {
     'agent.crash': 'Agent sập',
     'agent.offline_long': 'Agent mất kết nối lâu',
   },
-  // Thông báo lỗi theo mã lỗi API. Tiếng Việt dùng thẳng thông báo chi tiết của Master; bảng này cho ngôn ngữ khác.
   errors: {
     network: 'Không kết nối được Master',
     unauthorized: 'Sai admin token',

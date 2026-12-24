@@ -1,4 +1,3 @@
-// Lấy /api/state mỗi 2 giây. Lỗi mạng không xóa dữ liệu cũ, chỉ báo mất kết nối.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 

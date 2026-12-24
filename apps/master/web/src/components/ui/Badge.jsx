@@ -9,7 +9,6 @@ const TONE = {
 };
 const DOT = { green: 'bg-emerald-500', red: 'bg-rose-500', amber: 'bg-amber-500', blue: 'bg-indigo-500', gray: 'bg-slate-400' };
 
-/** Huy hiệu trạng thái. dot: chấm màu phía trước; live: chấm nhấp nháy (đang chạy). */
 export function Badge({ tone = 'gray', dot, live, className, children }) {
   return (
     <span className={cx('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset', TONE[tone], className)}>

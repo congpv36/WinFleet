@@ -1,4 +1,3 @@
-// Test agent tự tìm trình duyệt (browser-locate.js) bằng máy GIẢ: file và thư mục đều giả.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { locateBrowser } from '../apps/agent/src/tasks/browser-locate.js';
@@ -8,7 +7,6 @@ const EDGE_X86 = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application';
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application';
 const CHROME_USER = 'C:\\Users\\gia\\AppData\\Local\\Google\\Chrome\\Application';
 
-/** dirs: { 'thư mục Application': ['msedge.exe', '159.0.4402.72', ...] } */
 function fakeProbe(dirs) {
   const find = (p) => Object.keys(dirs).find((k) => k.toLowerCase() === p.toLowerCase());
   return {

@@ -18,13 +18,11 @@ export function AgentsPage({ state, navigate, refresh }) {
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [revoking, setRevoking] = useState(null);
   const [busy, setBusy] = useState(false);
-  // Agent đã thu hồi không dùng lại được: mặc định ẩn để danh sách gọn, không lẫn tên trùng.
   const [showRevoked, setShowRevoked] = useState(false);
   const healthDlg = useHealthDialog();
   const all = state?.agents ?? [];
   const revokedCount = all.filter((a) => a.revoked).length;
   const agents = showRevoked ? all : all.filter((a) => !a.revoked);
-  // Bản agent mới nhất đã tải lên Master: agent chạy bản thấp hơn thì gắn nhãn "Bản cũ".
   const latest = (state?.releases ?? []).map((r) => r.version).sort(cmpVersion).at(-1);
 
   async function copyId(a) {

@@ -11,7 +11,6 @@ export const inputClass = (invalid) =>
     invalid ? 'ring-rose-400 focus:ring-rose-500 dark:ring-rose-500/70' : 'ring-slate-300 focus:ring-indigo-500 dark:ring-slate-700 dark:focus:ring-indigo-500',
   );
 
-/** Ô có nhãn và dòng lỗi. children(id) để gắn nhãn với ô nhập. */
 export function Field({ label, error, hint, className, children }) {
   const id = useId();
   return (

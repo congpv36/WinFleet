@@ -1,4 +1,3 @@
-// Thông báo nổi góc dưới phải, tự ẩn sau vài giây. Có thể kèm một nút hành động.
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { cx } from '../../lib/cx.js';

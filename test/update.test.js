@@ -1,6 +1,3 @@
-// Test tự cập nhật agent: chữ ký bản phát hành, API Master (tải lên, chỉ định, cho agent tải), bộ cập nhật của agent,
-// bộ giám sát (launcher.mjs) với tiến trình con giả, và đầu-cuối: gói thật 3.0.0 tự lên 3.0.1.
-// Chỉ dùng dữ liệu giả, Master chạy trong tiến trình test; không mở app hay trang web thật.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -59,7 +56,6 @@ const upload = async (buf) => {
 };
 const agentState = async (id) => (await api('/api/state')).body.agents.find((a) => a.id === id);
 
-/** Thư mục versions/<v> giả (agent/src/index.js + version.js + package.json), nén zip, ghép dòng mô tả thành file .update. */
 function fakeUpdate(version, { codeVersion = version, note } = {}) {
   const d = mkdtemp('rel');
   fs.mkdirSync(path.join(d, 'agent/src'), { recursive: true });
@@ -72,7 +68,6 @@ function fakeUpdate(version, { codeVersion = version, note } = {}) {
   return Buffer.concat([Buffer.from(header + '\n'), fs.readFileSync(zip)]);
 }
 
-/** Agent thật trong tiến trình test, có bộ cập nhật (installDir giả); exit ghi lại thay vì thoát tiến trình. */
 async function newAgent(name, { version, tasks, installDir = mkdtemp('install'), updater = true } = {}) {
   const { body } = await api('/api/enroll-tokens', { method: 'POST', body: { label: name } });
   const dir = mkdtemp('agent');
@@ -114,8 +109,6 @@ after(async () => {
   for (const d of tmp) fs.rmSync(d, { recursive: true, force: true });
 });
 
-// ---------------- Gói dùng chung ----------------
-
 test('chữ ký bản phát hành: đúng thì qua; sửa nội dung, sai khóa, lẫn với chữ ký job đều bị từ chối', () => {
   const k = generateKeyPair();
   const other = generateKeyPair();
@@ -126,7 +119,6 @@ test('chữ ký bản phát hành: đúng thì qua; sửa nội dung, sai khóa,
   assert.equal(verifyRelease({ ...m, version: '9.9.9' }, sig, k.publicKey), false);
   assert.equal(verifyRelease(m, sig, other.publicKey), false);
   assert.equal(verifyRelease(m, 'rác', k.publicKey), false);
-  // Tách miền: chữ ký job không dùng làm chữ ký bản phát hành được và ngược lại.
   assert.equal(verifyRelease(m, signJob(m, k.privateKey), k.publicKey), false);
   assert.equal(verifyJob(m, sig, k.publicKey), false);
   assert.throws(() => signRelease({ ...m, kind: 'job' }, k.privateKey), /kind/);
@@ -140,8 +132,6 @@ test('so sánh phiên bản x.y.z', () => {
   for (const bad of ['1.2', '1.2.3.4', 'v1.2.3', '01.2.3', '1.2.x', '', null]) assert.equal(isVersion(bad), false, String(bad));
   assert.throws(() => compareVersions('1.2', '1.2.3'));
 });
-
-// ---------------- Master ----------------
 
 test('tải bản phát hành lên: sai định dạng bị từ chối; đúng thì Master tính sha256 và ký; phải lớn hơn bản đã có', async () => {
   assert.equal((await upload(Buffer.from('khong phai file cap nhat'))).status, 400);
@@ -158,7 +148,6 @@ test('tải bản phát hành lên: sai định dạng bị từ chối; đúng 
   const row = master.db.prepare('SELECT * FROM releases WHERE version = ?').get('1.0.0');
   const pub = (await api('/api/state')).body;
   assert.ok(Array.isArray(pub.releases) && pub.releases.some((x) => x.version === '1.0.0'));
-  // Chữ ký kiểm được bằng khóa công khai mà agent nhận lúc enroll.
   const { id, dir } = await newAgent('UPD-KY', { version: '0.9.0', updater: null });
   const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'agent.json'), 'utf8'));
   assert.equal(verifyRelease(JSON.parse(row.manifest), row.sig, cfg.masterPublicKey), true);
@@ -226,7 +215,6 @@ test('agent đang cập nhật bị coi là bận: giao đợt việc trả 409 
   assert.equal(r.status, 409);
   assert.equal(r.body.error, 'agent_updating');
 
-  // Báo sai phiên bản thì Master bỏ qua.
   send({ t: 'update_status', version: '1.1.0', state: 'failed', error: 'x' });
   send({ t: 'update_status', version: '1.2.0', state: 'failed', error: 'Mã sha256 không khớp' });
   const s = await waitFor(async () => ((await agentState(a.id)).updateState === 'failed' ? agentState(a.id) : null));
@@ -246,7 +234,6 @@ test('agent đang cập nhật bị coi là bận: giao đợt việc trả 409 
 });
 
 test('ghi chú bản phát hành và tự dọn bản cũ: giữ N bản mới nhất + bản agent còn dùng; sửa ghi chú', async () => {
-  // Master riêng (giữ 2 bản) để không ảnh hưởng các bản của test khác.
   const dataDir = mkdtemp('master-keep');
   const m = createMaster({ port: 0, host: '127.0.0.1', dataDir, adminToken: ADMIN, heartbeatMs: 200, sweepMs: 100, log: silent, releaseKeep: 2 });
   await m.start();
@@ -263,18 +250,15 @@ test('ghi chú bản phát hành và tự dọn bản cũ: giữ N bản mới n
   const versions = async () => (await req('/api/state')).body.releases.map((r) => r.version).sort(compareVersions);
   try {
     assert.equal((await req('/api/state')).body.releaseKeep, 2);
-    // Ghi chú lúc đóng gói (dòng mô tả) được dùng khi không nhập ghi chú khác; ?note= trên giao diện ưu tiên hơn.
     const r1 = await req('/api/releases', { raw: fakeUpdate('1.0.0', { note: 'Ghi chú lúc đóng gói' }) });
     assert.equal(r1.status, 201, JSON.stringify(r1.body));
     assert.equal(r1.body.note, 'Ghi chú lúc đóng gói');
     assert.deepEqual(r1.body.pruned, []);
     const r2 = await req(`/api/releases?note=${encodeURIComponent('Sửa lỗi A\r\ndòng 2\u0007')}`, { raw: fakeUpdate('1.1.0', { note: 'bị ghi đè' }) });
     assert.equal(r2.body.note, 'Sửa lỗi A\ndòng 2', 'ưu tiên ?note=, bỏ ký tự điều khiển, giữ xuống dòng');
-    // Agent (chưa thu hồi, kể cả offline) còn chạy 1.0.0 nên 1.0.0 được giữ dù nằm ngoài 2 bản mới nhất.
     const { body: tok } = await req('/api/enroll-tokens', { method: 'POST', body: { label: 'KEEP' } });
     const keep = await enroll({ masterUrl: b, token: tok.token, name: 'KEEP', dir: mkdtemp('agent') });
     m.db.prepare('UPDATE agents SET version = ? WHERE id = ?').run('1.0.0', keep.agentId);
-    // Agent khác đang cập nhật lên 1.1.0 (lỗi, chờ Thử lại) nên 1.1.0 cũng được giữ.
     const { body: tok2 } = await req('/api/enroll-tokens', { method: 'POST', body: { label: 'TARGET' } });
     const tgt = await enroll({ masterUrl: b, token: tok2.token, name: 'TARGET', dir: mkdtemp('agent') });
     m.db.prepare("UPDATE agents SET version = '0.9.0', target_version = '1.1.0', update_state = 'failed' WHERE id = ?").run(tgt.agentId);
@@ -284,7 +268,6 @@ test('ghi chú bản phát hành và tự dọn bản cũ: giữ N bản mới n
     assert.deepEqual(r3.body.pruned, []);
     assert.deepEqual(await versions(), ['1.0.0', '1.1.0', '1.2.0']);
 
-    // Thôi dùng 1.1.0 (bản đích đã xong) và thu hồi agent chạy 1.0.0: lần tải sau xóa cả hai, kể cả file.
     m.db.prepare("UPDATE agents SET update_state = 'done', version = '1.1.0' WHERE id = ?").run(tgt.agentId);
     const r4 = await req('/api/releases', { raw: fakeUpdate('1.3.0') });
     assert.deepEqual(r4.body.pruned, [], 'TARGET đang chạy 1.1.0 nên vẫn giữ');
@@ -297,7 +280,6 @@ test('ghi chú bản phát hành và tự dọn bản cũ: giữ N bản mới n
     const audit = (await req('/api/audit')).body.filter((x) => x.action === 'release.prune');
     assert.ok(audit.length >= 1 && audit.every((x) => x.actor === 'system'));
 
-    // Sửa ghi chú.
     const e1 = await req('/api/releases/1.4.0/note', { method: 'PUT', body: { note: '  Sửa lỗi B  ' } });
     assert.equal(e1.status, 200);
     assert.equal(e1.body.note, 'Sửa lỗi B');
@@ -312,9 +294,6 @@ test('ghi chú bản phát hành và tự dọn bản cũ: giữ N bản mới n
   }
 });
 
-// ---------------- Bộ cập nhật của agent ----------------
-
-/** Gọi updater.handle với lệnh tự dựng, ký bằng khóa giả; trả các trạng thái đã báo. */
 function updaterHarness({ version = '1.0.0', installDir = mkdtemp('install'), fetchBody, waitIdle } = {}) {
   const k = generateKeyPair();
   const sent = [];
@@ -401,7 +380,7 @@ test('bộ cập nhật: hủy khi đang chờ job thì thôi, nhận việc l�
   const p = h.u.handle(h.order(zip, '1.0.1'));
   await waitFor(() => release);
   assert.equal(h.u.busy, '1.0.1');
-  h.u.handle(h.order(zip, '1.0.1')); // lệnh lặp khi đang bận: bỏ qua
+  h.u.handle(h.order(zip, '1.0.1'));
   h.u.cancel('1.0.1');
   release(true);
   await p;
@@ -433,7 +412,6 @@ test('đầu-cuối trong tiến trình: agent đang chạy job thì chờ xong 
   assert.equal((await agentState(a.id)).updateState, 'ready');
   assert.ok(fs.existsSync(path.join(a.installDir, 'versions/1.3.0/.verified')));
 
-  // Bộ giám sát sẽ chạy bản mới: giả lập bằng agent cùng danh tính, phiên bản 1.3.0.
   a.agent.stop();
   a.start('1.3.0');
   const s = await waitFor(async () => ((await agentState(a.id))?.updateState === 'done' ? agentState(a.id) : null));
@@ -442,12 +420,6 @@ test('đầu-cuối trong tiến trình: agent đang chạy job thì chờ xong 
   assert.ok((await api('/api/audit')).body.some((x) => x.action === 'agent.updated'));
 });
 
-// ---------------- Bộ giám sát (launcher.mjs) ----------------
-
-/**
- * Thư mục cài giả: versions/<v>/agent/src/index.js là script nhỏ do test viết (không phải agent thật).
- * Script ghi một dòng vào runs.log mỗi lần chạy để test đếm.
- */
 function fakeInstall(versions, current) {
   const root = mkdtemp('launch');
   for (const [v, body, verified] of versions) {
@@ -582,7 +554,6 @@ test('bộ giám sát: chết bất thường thì chạy lại; mã 1, 3 (lỗi
 });
 
 test('bộ giám sát: agent sập (mã 4) thì chạy lại; thoát mã lạ thì ghi last-crash.json thay agent; sập liên tục thì nghỉ', async () => {
-  // Mã 4: agent đã tự ghi lý do -> bộ giám sát chạy lại, không ghi đè.
   const dataDir = mkdtemp('launch-data');
   const D = JSON.stringify(dataDir);
   const sap4 = fakeInstall(
@@ -594,7 +565,6 @@ test('bộ giám sát: agent sập (mã 4) thì chạy lại; thoát mã lạ th
   assert.equal(r4.runs.length, 2, 'mã 4 được chạy lại');
   assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'last-crash.json'), 'utf8')).message, 'agent tự ghi');
 
-  // Mã lạ (không kịp ghi lý do): bộ giám sát ghi thay vào thư mục agent đã báo.
   const dataDir2 = mkdtemp('launch-data');
   const D2 = JSON.stringify(dataDir2);
   const sap7 = fakeInstall([['1.0.0', `send({ t: 'data-dir', dir: ${D2} }); if (runs() > 1) { ${CONNECT_THEN_EXIT0} } else { setTimeout(() => process.exit(7), 100); }`]], {
@@ -608,7 +578,6 @@ test('bộ giám sát: agent sập (mã 4) thì chạy lại; thoát mã lạ th
   assert.match(c.message, /mã 7/);
   assert.equal(c.version, '1.0.0');
 
-  // Sập 5 lần trong khoảng theo dõi: nghỉ lâu hơn (ở đây 1,5 giây) rồi mới chạy lại.
   const loop = fakeInstall([['1.0.0', `if (runs() > 5) { ${CONNECT_THEN_EXIT0} } else { process.exit(4); }`]], { version: '1.0.0', previous: null });
   const t0 = Date.now();
   const rl = await runLauncher(loop, { OPSHUB_LAUNCHER_CRASH_PAUSE_MS: '1500' });
@@ -617,8 +586,6 @@ test('bộ giám sát: agent sập (mã 4) thì chạy lại; thoát mã lạ th
   assert.match(rl.out, /sập 5 lần/);
   assert.ok(Date.now() - t0 >= 1500, 'có nghỉ');
 });
-
-// ---------------- Đầu-cuối với gói thật ----------------
 
 test('đầu-cuối: gói thật 3.0.0 chạy qua bộ giám sát, tải lên bản 3.0.1, chỉ định cập nhật, agent tự đổi sang 3.0.1', async () => {
   const out = mkdtemp('release');
@@ -649,7 +616,6 @@ test('đầu-cuối: gói thật 3.0.0 chạy qua bộ giám sát, tải lên b�
     return a?.online && a.updateState === 'done' ? a : null;
   }, 30_000).catch((e) => assert.fail(`${e.message}\n${text}`));
   assert.equal(done.version, '3.0.1');
-  // Master đánh dấu xong ngay khi agent mới chào; bộ giám sát ghi trial: false ngay sau đó (chờ một chút).
   const cur = await waitFor(() => {
     const c = JSON.parse(fs.readFileSync(path.join(pkg, 'current.json'), 'utf8'));
     return c.trial === false ? c : null;

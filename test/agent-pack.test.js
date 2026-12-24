@@ -1,5 +1,3 @@
-// Test đóng gói agent (zip) và lệnh `start` của bản đóng gói: lần đầu hỏi mã enroll, khóa chống chạy hai agent,
-// cấu hình agent.config.json. Chạy với Master thật trong tiến trình test; không mở app hay trang web thật.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -59,7 +57,6 @@ after(async () => {
   for (const d of tmp) fs.rmSync(d, { recursive: true, force: true });
 });
 
-/** ask giả: trả lần lượt các câu trả lời, ghi lại câu hỏi. */
 function fakeAsk(answers) {
   const asked = [];
   return { asked, ask: async (q) => (asked.push(q), answers.length ? answers.shift() : null) };
@@ -117,7 +114,7 @@ test('khóa: agent thứ hai cùng danh tính bị từ chối; khóa của ti�
   first.release();
   assert.ok(!fs.existsSync(path.join(dir, 'agent.lock')));
 
-  fs.writeFileSync(path.join(dir, 'agent.lock'), '2147483646'); // pid không tồn tại
+  fs.writeFileSync(path.join(dir, 'agent.lock'), '2147483646');
   const again = acquireLock(dir);
   assert.equal(again.ok, true);
   again.release();
@@ -182,7 +179,6 @@ test('đóng gói: zip chỉ có phần agent, không có danh tính; giải né
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(pkg, 'agent.config.json'), 'utf8')), { masterUrl: base, dataDir: 'du-lieu-thu' });
   assert.match(fs.readFileSync(path.join(pkg, 'Run-Agent.bat'), 'utf8'), /launcher\.mjs" --config/);
 
-  // Chạy bản giải nén như Run-Agent.bat: bộ giám sát chạy agent (node trong máy test thay cho node.exe kèm theo).
   const token = await newToken('PACK-GIA');
   const start = () =>
     spawn(process.execPath, [path.join(pkg, 'launcher/launcher.mjs'), '--config', path.join(pkg, 'agent.config.json')], { cwd: pkg });

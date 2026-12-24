@@ -1,6 +1,3 @@
-// Agent tự kiểm tra sức khỏe máy: đồng hồ, ổ đĩa, quyền ghi, file trạng thái, phiên Windows, RAM, Windows,
-// ứng dụng cần cho các việc, lần sập gần nhất. Mỗi mục: ok | warn (cảnh báo) | error (lỗi) + câu chỉ cách xử lý.
-// Mọi phép đo đi qua `probe` để test được bằng dữ liệu giả. Không sửa gì trên máy, chỉ đọc (và ghi thử 1 file tạm).
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,7 +7,6 @@ const MB = 1024 * 1024;
 const GB = 1024 * MB;
 const DAY = 24 * 3600_000;
 
-/** Ngưỡng mặc định (hằng số; chưa chỉnh được trên giao diện). */
 export const LIMITS = {
   clockWarnMs: 60_000,
   clockErrorMs: 10 * 60_000,
@@ -18,7 +14,7 @@ export const LIMITS = {
   diskErrorBytes: 300 * MB,
   memWarnBytes: 500 * MB,
   memErrorBytes: 200 * MB,
-  recentMs: DAY, // lần sập / file trạng thái hỏng còn được báo trong khoảng này
+  recentMs: DAY,
 };
 
 export const HEALTH_IDS = ['clock', 'disk', 'write', 'state', 'session', 'memory', 'os', 'playwin', 'browser', 'crash'];
@@ -37,15 +33,12 @@ function run(file, args, timeoutMs) {
     execFile(file, args, { windowsHide: true, timeout: timeoutMs }, (err, stdout) => resolve(err ? null : String(stdout)));
   });
 }
-/** Dòng CSV của tasklist -> [tên, pid, tên phiên, số phiên, RAM]. */
 const csvRow = (line) => [...line.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
 
-/** Phép đo thật trên máy. */
 export const realHealthProbe = {
   platform: process.platform,
   release: () => os.release(),
   freeMem: () => os.freemem(),
-  /** Dung lượng trống (byte) của ổ chứa thư mục; lỗi thì null. */
   freeDisk(dir) {
     try {
       const s = fs.statfsSync(dir);
@@ -54,7 +47,6 @@ export const realHealthProbe = {
       return null;
     }
   },
-  /** Ghi rồi xóa một file thử. Trả null nếu ghi được, ngược lại là câu lỗi. */
   tryWrite(dir) {
     const f = path.join(dir, `.kiem-tra-ghi-${process.pid}.tmp`);
     try {
@@ -65,10 +57,6 @@ export const realHealthProbe = {
       return e?.code ?? e?.message ?? String(e);
     }
   },
-  /**
-   * Phiên Windows của agent: { name, id, locked }. id 0 = phiên dịch vụ (không có màn hình).
-   * locked: có LogonUI.exe (màn hình khóa/đăng nhập) trong cùng phiên. Dùng tasklist (~0,1 giây).
-   */
   async session() {
     const tl = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tasklist.exe');
     const [me, logon] = await Promise.all([
@@ -161,10 +149,6 @@ function crashCheck(crash, now) {
   return check('crash', 'ok', null, '');
 }
 
-/**
- * Kiểm toàn bộ. Trả { at, checks: [{ id, level, value, msg }] }.
- * dirs: các thư mục agent phải ghi được (thư mục danh tính, thư mục cài của bản zip).
- */
 export async function checkHealth({
   dirs = [],
   clockOffsetMs = null,
@@ -190,11 +174,6 @@ export async function checkHealth({
   return { at: now, checks };
 }
 
-/**
- * Kiểm nhanh trước khi chạy một job. Trả danh sách mục không đạt (rỗng = chạy được).
- * Mọi job: ổ đĩa sắp đầy hoặc không ghi được. Việc cần màn hình (needsDesktop): agent ở phiên dịch vụ.
- * Màn hình khóa KHÔNG chặn: điều khiển qua CDP thường vẫn chạy khi khóa; chỉ cảnh báo ở checkHealth.
- */
 export async function preflight({ dir, needsDesktop = false, probe = realHealthProbe } = {}) {
   const bad = [];
   const free = probe.freeDisk(dir);
@@ -208,7 +187,6 @@ export async function preflight({ dir, needsDesktop = false, probe = realHealthP
   return bad;
 }
 
-/** Tóm tắt để so "kết quả có đổi không" (chỉ gửi Master khi đổi). */
 export const healthKey = (h) => (h?.checks ?? []).map((c) => `${c.id}:${c.level}`).join(',');
 export const healthCounts = (h) => ({
   errors: (h?.checks ?? []).filter((c) => c.level === 'error').length,

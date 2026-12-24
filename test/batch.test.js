@@ -1,5 +1,3 @@
-// Test mẫu công việc, giao đợt việc cho agent rảnh, chạy song song và xóa lịch sử job.
-// Dùng tác vụ GIẢ (không mở app hay trang web thật), tài khoản/mật khẩu giả.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -43,7 +41,6 @@ const api = async (p, { method = 'GET', body } = {}) => {
   return { status: res.status, body: await res.json().catch(() => null) };
 };
 
-// Nhật ký thời gian chạy của các tác vụ giả: [{type, start, end}]
 const runs = [];
 const fakeTask = (type, ms) => ({
   timeoutMs: 5000,
@@ -138,7 +135,6 @@ test('giao đợt: việc khác loại chạy song song, agent bận rồi về 
   const busy = await agentState(id);
   assert.equal(busy.idle, false);
   assert.equal(busy.activeJobs, 2);
-  // Agent bận: không nhận đợt mới.
   const again = await api('/api/batches', { method: 'POST', body: { agentId: id, steps: [login('web.viva88.credit')] } });
   assert.equal(again.status, 409);
   assert.equal(again.body.error, 'agent_busy');
@@ -194,7 +190,6 @@ test('giao đợt: từ chối agent offline, thiếu năng lực, tham số sai
 });
 
 test('làm mới: xóa job đã kết thúc, giữ job đang chờ, ghi audit', async () => {
-  // Job đang chờ: giao cho agent offline qua API lẻ.
   const { agent, id } = await newAgent('SRV-CHO');
   agent.stop();
   await waitFor(async () => !(await agentState(id)).online);

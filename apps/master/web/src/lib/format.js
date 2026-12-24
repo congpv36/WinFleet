@@ -1,4 +1,3 @@
-// Định dạng thời gian/số theo ngôn ngữ đang chọn. makeFormat(t, locale) được gọi trong I18nProvider (useI18n().fmt).
 export function makeFormat(t, locale) {
   const dateTime = (ts) => (ts ? new Date(ts).toLocaleString(locale) : '—');
   return {

@@ -1,4 +1,3 @@
-// Test chế độ dev tự đăng nhập giao diện Master (OPSHUB_DEV_AUTOLOGIN=1).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -20,7 +19,6 @@ async function startMaster(devAutoLogin) {
   return m.port;
 }
 
-/** GET /api/dev-login với Host tùy chọn (fetch không cho đặt Host nên dùng http.request). */
 function devLogin(port, host = `127.0.0.1:${port}`) {
   return new Promise((resolve, reject) => {
     const req = http.request({ host: '127.0.0.1', port, path: '/api/dev-login', headers: { host } }, (res) => {

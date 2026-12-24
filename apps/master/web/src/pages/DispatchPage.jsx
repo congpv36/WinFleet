@@ -1,5 +1,3 @@
-// Giao việc: soạn đợt nhiều việc (lưu được thành mẫu, không kèm mật khẩu), chọn một agent rảnh, giao.
-// Bản nháp (draft) nằm ở App để chuyển trang không mất; dữ liệu Master làm mới 2 giây/lần không đụng vào bản nháp.
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, FileStack, Layers, Plus, Save, Send, Server, Trash2, X } from 'lucide-react';
 import { api } from '../api.js';
@@ -119,10 +117,8 @@ export function DispatchPage({ state, draft, setDraft, route, navigate, refresh 
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
   const setSteps = (fn) => setDraft((d) => ({ ...d, steps: fn(d.steps) }));
 
-  // Từ trang Agent bấm "Giao việc": chọn sẵn agent đó.
   useEffect(() => {
     if (route.query.agent) set({ agentId: route.query.agent });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route.query.agent]);
 
   const need = useMemo(() => [...new Set(draft.steps.map((s) => s.type))], [draft.steps]);
@@ -312,13 +308,11 @@ export function DispatchPage({ state, draft, setDraft, route, navigate, refresh 
           <p className="mt-0.5 mb-3 text-xs text-slate-500 dark:text-slate-400">{t('dispatch.agentDesc')}</p>
           <AgentPicker agents={agents} tasks={tasks} need={need} value={draft.agentId} onChange={(id) => set({ agentId: id })} />
           {tried && !agentOk && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{t('dispatch.mustPick')}</p>}
-          {/* Chỉ cảnh báo, không chặn: agent tìm lại PlayWin mỗi lần chạy việc. */}
           {selectedAgent && need.includes('app.playwin.login') && playwinMissing(selectedAgent) && (
             <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300" title={selectedAgent.playwin.error || ''}>
               {t('dispatch.noPlaywin', { name: selectedAgent.name })}
             </p>
           )}
-          {/* Agent đang tự báo lỗi máy (ổ đầy, không ghi được...): cảnh báo, không chặn. */}
           {selectedAgent && agentIssues(selectedAgent, state?.serverTime).errors.length > 0 && (
             <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:bg-rose-500/10 dark:text-rose-300">
               {t('dispatch.healthError', {

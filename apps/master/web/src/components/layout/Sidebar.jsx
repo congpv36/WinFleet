@@ -27,7 +27,6 @@ export function Logo() {
   );
 }
 
-/** Thanh bên: menu, trạng thái kết nối, nút sáng/tối, đăng xuất. onClose: chỉ có khi hiện dạng ngăn kéo (màn hình hẹp). */
 export function Sidebar({ path, navigate, counts, connected, connText, theme, onToggleTheme, onLogout, onClose }) {
   const { t } = useI18n();
   return (

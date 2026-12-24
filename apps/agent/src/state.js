@@ -9,13 +9,6 @@ const validShape = (s) =>
   (s.order === undefined || Array.isArray(s.order)) &&
   (s.outbox === undefined || Array.isArray(s.outbox));
 
-/**
- * Trạng thái bền của agent (file JSON, ghi nguyên tử qua file tạm + rename):
- *  - done:   kết quả các job đã chạy, để job gửi lại không bị chạy lần hai (idempotent)
- *  - outbox: các kết quả chưa được Master xác nhận; gửi lại sau khi nối lại mạng (store-and-forward)
- * File hỏng: đổi tên thành state.corrupt-<thời gian>.json (giữ để điều tra), bắt đầu trống và BÁO (health().corrupt),
- * không im lặng làm lại. Ghi lỗi (ổ đầy...): không làm sập agent, báo qua health().saveError.
- */
 export function openState(dir, { log = () => {} } = {}) {
   const file = path.join(dir, 'state.json');
   let s = { done: {}, order: [], outbox: [] };
@@ -25,7 +18,6 @@ export function openState(dir, { log = () => {} } = {}) {
   try {
     raw = fs.readFileSync(file, 'utf8');
   } catch {
-    /* lần chạy đầu: chưa có file */
   }
   if (raw != null) {
     try {
@@ -38,7 +30,6 @@ export function openState(dir, { log = () => {} } = {}) {
       try {
         fs.renameSync(file, bad);
       } catch {
-        /* không đổi tên được: vẫn bắt đầu trống, lần ghi sau sẽ đè */
       }
       corrupt = { at: Date.now(), file: path.basename(bad), error: String(e?.message ?? e).slice(0, 120) };
       log(`File trạng thái ${file} bị hỏng (${corrupt.error}). Đã giữ lại thành ${corrupt.file} và bắt đầu trống.`);
@@ -73,7 +64,6 @@ export function openState(dir, { log = () => {} } = {}) {
       }
     },
     pending: () => s.outbox.map((id) => s.done[id]).filter(Boolean),
-    /** Tình trạng file trạng thái cho mục kiểm sức khỏe. */
     health: () => ({ corrupt, saveError }),
   };
 }

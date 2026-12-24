@@ -1,4 +1,3 @@
-// Gọi API Master. Admin token giữ trong sessionStorage (mất khi đóng tab).
 const TOKEN_KEY = 'opshub_token';
 let token = sessionStorage.getItem(TOKEN_KEY) ?? '';
 let onUnauthorized = () => {};
@@ -38,7 +37,6 @@ export async function api(path, { method = 'GET', body } = {}) {
   return data;
 }
 
-/** Thử kiểm token bằng /api/state. */
 export async function checkToken(t) {
   const res = await fetch('/api/state', { headers: { authorization: `Bearer ${t}` } }).catch(() => null);
   if (!res) throw new ApiError(0, 'network', 'Không kết nối được Master');
@@ -46,7 +44,6 @@ export async function checkToken(t) {
   if (!res.ok) throw new ApiError(res.status, 'error', `Lỗi ${res.status}`);
 }
 
-/** Chế độ dev của Master: mở trên chính máy Master thì lấy được token. Không bật thì trả null. */
 export async function tryDevLogin() {
   try {
     const res = await fetch('/api/dev-login');
@@ -58,7 +55,6 @@ export async function tryDevLogin() {
   }
 }
 
-/** Gửi nguyên file (bản cập nhật agent .update) dạng octet-stream. */
 export async function apiUpload(path, file) {
   let res;
   try {

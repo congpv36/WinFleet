@@ -1,4 +1,3 @@
-// Điều hướng theo hash (#/agents?agent=...): không cần router, tải lại trang vẫn giữ trang đang xem.
 import { useCallback, useEffect, useState } from 'react';
 
 function parse() {

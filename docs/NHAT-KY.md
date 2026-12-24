@@ -3,6 +3,12 @@
 Thêm mục mới **ở đầu** file sau mỗi phiên: làm gì, kết quả, quyết định mới, việc dở dang.
 
 
+## 2026-12-24 (tiếp): bỏ comment trong code
+
+- Người dùng không muốn có comment trong code. Đã xóa toàn bộ 465 comment trong 79 file JS/JSX (dùng bộ phân tích cú pháp oxc có sẵn trong rolldown để không đụng vào chuỗi/regex), 2 comment trong `index.css`, 3 dòng `rem` trong `Run-Agent.bat`.
+- Quy tắc ghi vào CLAUDE.md: code mới không thêm comment.
+- `npm test` 115/115 qua, `npm run build:web` thành công.
+
 ## 2026-12-24 (tiếp): agent tự kiểm sức khỏe máy (bản 0.4.0)
 
 - Người dùng: các máy server cấu hình ngẫu nhiên, cần nhìn tổng quan các trường hợp ẩn, có vấn đề thì báo lỗi để người vào kiểm. Đã đề xuất 6 mục, người dùng duyệt kế hoạch chi tiết.

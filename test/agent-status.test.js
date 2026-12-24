@@ -1,5 +1,3 @@
-// Test dòng trạng thái tóm tắt của agent (tiêu đề cửa sổ): định dạng, và agent thật báo trạng thái khi nối, chạy việc, mất kết nối.
-// Chỉ dùng dữ liệu giả, Master chạy trong tiến trình test; tác vụ giả, không đụng máy thật.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -44,7 +42,6 @@ test('định dạng dòng trạng thái: kết nối, việc đang chạy, cậ
   );
   assert.match(formatStatus({ ...base, lastJob: { type: 'x', status: 'needs_human', at } }), /Việc cuối: x cần người lúc 09:05/);
   assert.match(formatStatus({ ...base, lastJob: { type: 'x', status: 'fail', at } }), /Việc cuối: x lỗi/);
-  // Chưa nối lần nào thì chưa biết tên trên Master.
   assert.equal(formatStatus({ ...base, name: null, conn: 'connecting' }), 'WinFleet Agent | Đang nối Master... | Rảnh | v0.2.0');
   assert.match(formatStatus({ ...base, conn: 'reconnecting', attempt: 1, closeCode: 1006 }), /\| Mất kết nối, đang nối lại \|/);
   assert.match(formatStatus({ ...base, conn: 'reconnecting', attempt: 3, closeCode: 1006 }), /đang nối lại \(lần 3\)/);
@@ -82,7 +79,6 @@ test('agent báo trạng thái: nối Master (có tên), chạy việc, việc c
     log: silent,
     reconnectMinMs: 50,
     reconnectMaxMs: 100,
-    // Tác vụ giả: chờ tới khi test cho chạy tiếp, để thấy trạng thái "đang chạy".
     tasks: { 'net.mac.read': { run: async () => (await gate, { status: 'ok', data: {} }) } },
     onStatus: (s) => seen.push(s),
   });

@@ -1,4 +1,3 @@
-// Sáng/tối: chế độ 'system' (theo hệ điều hành, mặc định), 'light' hoặc 'dark'; lựa chọn nhớ trong localStorage.
 import { useCallback, useEffect, useState } from 'react';
 
 const KEY = 'opshub_theme';

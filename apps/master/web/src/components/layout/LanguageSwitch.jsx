@@ -1,4 +1,3 @@
-// Nút chuyển ngôn ngữ dạng hai nút liền (VI | EN).
 import { Languages } from 'lucide-react';
 import { LANGS, useI18n } from '../../i18n/index.jsx';
 import { cx } from '../../lib/cx.js';

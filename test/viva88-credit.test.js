@@ -1,4 +1,3 @@
-// Test tác vụ web.viva88.credit bằng trang Viva88 GIẢ (driver giả). Chỉ dùng tài khoản/mật khẩu giả.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -139,7 +138,6 @@ test('lỗi khi mở trình duyệt: fail, mật khẩu trong lỗi bị che', a
   noPassword(r);
 });
 
-// ---------- Đầu-cuối qua Master ----------
 const tmp = [];
 const mkdtemp = (p) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), `opshub-viva-${p}-`));

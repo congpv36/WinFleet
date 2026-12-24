@@ -2,25 +2,11 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-/**
- * Agent tự tìm PlayWin trên máy, không cần sửa cấu hình (Master KHÔNG gửi được đường dẫn exe).
- *
- * Thứ tự (gặp file hợp lệ đầu tiên là chọn; các bản khác vẫn ghi vào `others` để cảnh báo trên Master):
- *   1. config   : OPSHUB_PLAYWIN_EXE (đặt từ playwinExe trong agent.config.json). Có cấu hình mà file không có
- *                 thì báo lỗi, KHÔNG tự tìm tiếp (người quản trị đã chỉ định).
- *   2. registry : mục gỡ cài đặt có DisplayName "PlayWin..." (DisplayIcon hoặc InstallLocation).
- *   3. shortcut : PlayWin*.lnk trên Desktop / Start Menu của mọi user.
- *   4. running  : PlayWin.exe đang chạy.
- *   5. folder   : X:\PlayWin\PlayWin.exe trên mọi ổ, Program Files, %LOCALAPPDATA%\Programs. Không quét cả ổ.
- * Mỗi ứng viên phải: tồn tại, tên file PlayWin.exe, ProductName trong file là "PlayWin" (nếu đọc được).
- */
-
 export const EXE_NAME = 'PlayWin.exe';
 export const SOURCES = ['config', 'registry', 'shortcut', 'running', 'folder'];
 const SOURCE_TEXT = { registry: 'Registry', shortcut: 'shortcut', running: 'tiến trình đang chạy', folder: 'thư mục thường gặp' };
 const PS_TIMEOUT_MS = 15_000;
 
-/** DisplayIcon dạng `"C:\x\PlayWin.exe",0` hoặc `C:\x\PlayWin.exe,0` -> `C:\x\PlayWin.exe`. */
 export function parseDisplayIcon(s) {
   const m = String(s ?? '').trim().match(/^"?([^",]+?)"?\s*(?:,\s*-?\d+)?$/);
   return m ? m[1].trim() : '';
@@ -28,7 +14,6 @@ export function parseDisplayIcon(s) {
 
 const norm = (p) => path.win32.resolve(p).toLowerCase();
 
-/** Các thư mục thường gặp (bước 5). */
 export function folderCandidates(env = process.env, driveExists = (d) => fs.existsSync(d)) {
   const out = [];
   for (let c = 67; c <= 90; c++) {
@@ -41,8 +26,6 @@ export function folderCandidates(env = process.env, driveExists = (d) => fs.exis
   return out;
 }
 
-// Script PowerShell CỐ ĐỊNH: không ghép chuỗi từ dữ liệu ngoài. Đường dẫn cần đọc thông tin thêm
-// được truyền qua biến môi trường OPSHUB_PW_EXTRA (JSON), PowerShell đọc như dữ liệu.
 const PS_SCRIPT = String.raw`
 $ErrorActionPreference = 'SilentlyContinue'
 $reg = @(); $lnk = @(); $run = @()
@@ -80,7 +63,6 @@ foreach ($p in ($paths | Select-Object -Unique)) {
 [pscustomobject]@{ registry = @($reg); shortcut = @($lnk); running = @($run); info = @($info) } | ConvertTo-Json -Depth 4 -Compress
 `;
 
-/** Probe thật: một lần gọi PowerShell. Lỗi/hết giờ thì trả null (vẫn tìm được ở thư mục thường gặp). */
 export function realProbe({ env = process.env } = {}) {
   return {
     exists: (p) => {
@@ -112,10 +94,6 @@ export function realProbe({ env = process.env } = {}) {
 
 const asArray = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
 
-/**
- * Tìm PlayWin. Trả { path, source, version, others: [{path, source, version}] }
- * hoặc { path: null, source: null, version: null, others: [], searched: [...], error }.
- */
 export async function locatePlaywin({ env = process.env, platform = process.platform, probe } = {}) {
   const notFound = (error, searched = []) => ({ path: null, source: null, version: null, others: [], searched, error });
   if (platform !== 'win32') return notFound('PlayWin chỉ chạy trên Windows');
@@ -127,7 +105,6 @@ export async function locatePlaywin({ env = process.env, platform = process.plat
   const info = new Map(asArray(scan?.info).map((i) => [norm(String(i.path)), i]));
   const versionOf = (p) => String(info.get(norm(p))?.version ?? '').trim() || null;
 
-  // 1. Cấu hình tay: dùng đúng file đó hoặc báo lỗi.
   if (configured) {
     if (!probe.exists(configured)) {
       return notFound(`Đường dẫn PlayWin trong cấu hình không tồn tại: ${configured} (sửa playwinExe trong agent.config.json)`, [
@@ -137,7 +114,6 @@ export async function locatePlaywin({ env = process.env, platform = process.plat
     return { path: configured, source: 'config', version: versionOf(configured), others: [] };
   }
 
-  // 2-5. Gom ứng viên theo thứ tự ưu tiên.
   const candidates = [];
   for (const r of asArray(scan?.registry)) {
     const icon = parseDisplayIcon(r?.icon);
@@ -165,7 +141,6 @@ export async function locatePlaywin({ env = process.env, platform = process.plat
       continue;
     }
     const i = info.get(key);
-    // Đọc được thông tin file mà ProductName khác "PlayWin" thì loại (chống mở nhầm file).
     if (i && String(i.product ?? '').trim().toLowerCase() !== 'playwin') {
       searched.push({ ...c, reason: `ProductName là "${String(i.product ?? '').slice(0, 40)}", không phải PlayWin` });
       continue;

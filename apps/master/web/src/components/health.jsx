@@ -1,16 +1,10 @@
-// Sức khỏe máy agent: kết quả agent tự kiểm (từ bản 0.4.0) + tình trạng kết nối Master thấy được.
 import { useState } from 'react';
 import { AlertTriangle, CircleCheck, CircleX } from 'lucide-react';
 import { Badge, Modal } from './ui/index.js';
 import { useI18n } from '../i18n/index.jsx';
 
-/** Mất kết nối quá lâu chừng này thì coi là cần kiểm tra (khớp cảnh báo nhật ký của Master). */
 export const OFFLINE_LONG_MS = 30 * 60_000;
 
-/**
- * Các vấn đề của một agent: { errors: [...], warns: [...] }, mỗi mục { id, value, msg }.
- * Gồm mục agent tự kiểm không đạt, "chưa từng kết nối" và "mất kết nối lâu". Agent đã thu hồi: không có.
- */
 export function agentIssues(a, serverTime = Date.now()) {
   const out = { errors: [], warns: [] };
   if (!a || a.revoked) return out;
@@ -23,13 +17,11 @@ export function agentIssues(a, serverTime = Date.now()) {
   return out;
 }
 
-/** Agent cần người kiểm tra (có lỗi hoặc cảnh báo). */
 export const needsCheck = (a, serverTime) => {
   const i = agentIssues(a, serverTime);
   return i.errors.length + i.warns.length > 0;
 };
 
-/** Một dòng vấn đề: tên mục, giá trị, cách xử lý. */
 function IssueRow({ item, level, serverTime }) {
   const { t, fmt } = useI18n();
   const Icon = level === 'error' ? CircleX : level === 'warn' ? AlertTriangle : CircleCheck;
@@ -60,7 +52,6 @@ function IssueRow({ item, level, serverTime }) {
   );
 }
 
-/** Hộp thoại chi tiết sức khỏe máy của một agent. */
 export function HealthDialog({ agent, serverTime, onClose }) {
   const { t, fmt } = useI18n();
   if (!agent) return null;
@@ -103,7 +94,6 @@ export function HealthDialog({ agent, serverTime, onClose }) {
   );
 }
 
-/** Nhãn "N lỗi" (đỏ) / "N cảnh báo" (vàng); bấm để xem chi tiết. Không có vấn đề: không hiện. */
 export function HealthBadge({ agent, serverTime, onOpen }) {
   const { t } = useI18n();
   const i = agentIssues(agent, serverTime);
@@ -121,7 +111,6 @@ export function HealthBadge({ agent, serverTime, onOpen }) {
   );
 }
 
-/** Trạng thái hộp thoại dùng chung cho trang có nhãn sức khỏe. */
 export function useHealthDialog() {
   const [agentId, setAgentId] = useState(null);
   return { agentId, open: (a) => setAgentId(a.id), close: () => setAgentId(null) };

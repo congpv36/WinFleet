@@ -1,4 +1,3 @@
-// Tông màu cho trạng thái job/agent. Chữ hiển thị lấy từ từ điển (i18n).
 export const JOB_STATUS = {
   queued: { tone: 'blue' },
   sent: { tone: 'blue' },
@@ -19,7 +18,6 @@ export function agentStatus(a, t) {
   return { key: 'idle', label: t('agentStatus.idle'), tone: 'green' };
 }
 
-// Trạng thái tự cập nhật agent.
 export const UPDATE_STATE = {
   pending: { tone: 'blue' },
   draining: { tone: 'amber', live: true },
@@ -30,7 +28,6 @@ export const UPDATE_STATE = {
 };
 export const UPDATE_BUSY = ['draining', 'downloading', 'ready'];
 
-/** So sánh phiên bản x.y.z: âm nếu a < b. Phiên bản lạ/thiếu coi là nhỏ nhất. */
 export function cmpVersion(a, b) {
   const p = (v) => (/^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : [-1, -1, -1]);
   const x = p(a);

@@ -2,7 +2,6 @@ import { spawn, execFile } from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
 
-/** Dòng chữ mới xuất hiện trên trang đăng nhập được coi là báo lỗi nếu khớp mẫu này. */
 const ERROR_RE = /invalid|incorrect|wrong|fail|error|denied|locked|expired|not found|không đúng|sai |lỗi|thất bại|bị khóa/i;
 const POLL_MS = 250;
 
@@ -30,16 +29,6 @@ function isAlive(pid) {
   }
 }
 
-/**
- * Driver thật: mở PlayWin (ứng dụng Electron) với cổng debug Chromium CHỈ trên 127.0.0.1, cổng ngẫu nhiên,
- * rồi điều khiển trang đăng nhập bằng playwright-core (connectOverCDP).
- *
- * Màn hình đăng nhập (khảo sát PlayWin 1.6.2): trang ...index.html#login, ô input[type=text] (Username),
- * input[type=password] (Password), nút "Login". Sai mật khẩu: hiện dòng "Invalid credentials.".
- *
- * Lưu ý an toàn: khi cổng debug mở, chương trình khác trên máy có thể đọc nội dung app (kể cả mật khẩu
- * "Remember me"). Agent luôn đóng app khi xong việc nên cổng chỉ mở trong lúc chạy tác vụ.
- */
 export function createPlaywinDriver({ exePath }) {
   const imageName = path.win32.basename(exePath);
 
@@ -91,7 +80,6 @@ async function killTree(pid, { force = false } = {}) {
     try {
       process.kill(pid, force ? 'SIGKILL' : 'SIGTERM');
     } catch {
-      /* đã thoát */
     }
   }
 }
@@ -102,7 +90,6 @@ function makeApp(browser, pid) {
   let baselineLines = new Set();
   let baselinePages = new Set();
 
-  // innerText không gồm giá trị ô nhập, nên không bao giờ đọc ra mật khẩu.
   const visibleLines = (page) =>
     page
       .evaluate(() => (document.body?.innerText ?? '').split('\n').map((s) => s.trim()).filter(Boolean))
@@ -129,7 +116,6 @@ function makeApp(browser, pid) {
       if (!loginPage) throw new Error('Chưa tìm thấy form đăng nhập');
       baselineLines = new Set(await visibleLines(loginPage));
       baselinePages = new Set(pages());
-      // fill() xóa nội dung cũ (kể cả giá trị "Remember me" điền sẵn) rồi mới điền.
       await loginPage.locator('input[type=text]').first().fill(username);
       await loginPage.locator('input[type=password]').first().fill(password);
       await loginPage.getByRole('button', { name: 'Login', exact: true }).click();
@@ -154,7 +140,6 @@ function makeApp(browser, pid) {
       }
     },
 
-    /** Chờ một trang KHÔNG phải #login có nội dung hiển thị (giao diện chính). */
     async waitForMainScreen({ timeoutMs }) {
       const end = Date.now() + timeoutMs;
       for (;;) {
@@ -169,7 +154,7 @@ function makeApp(browser, pid) {
 
     async close() {
       await browser.close().catch(() => {});
-      await killTree(pid); // đóng nhẹ (như bấm nút X)
+      await killTree(pid);
       for (let i = 0; i < 20 && isAlive(pid); i++) await sleep(250);
       if (isAlive(pid)) await killTree(pid, { force: true });
     },

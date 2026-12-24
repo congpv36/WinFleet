@@ -37,7 +37,6 @@ export function AuditPage({ state }) {
   const actions = useMemo(() => [...new Set((rows ?? []).map((r) => r.action))].sort(), [rows]);
   const shown = (rows ?? []).filter((r) => !action || r.action === action);
 
-  /** Chi tiết audit thành chuỗi gọn; agentId đổi thành tên agent, loại tác vụ đổi thành tên. */
   const detailText = (detail) => {
     if (!detail || typeof detail !== 'object') return '';
     return Object.entries(detail)
@@ -45,7 +44,6 @@ export function AuditPage({ state }) {
         if (k === 'agentId' && names.get(v)) return `${t('audit.dAgent')}: ${names.get(v)}`;
         if (k === 'type' && tasks[v]) return `${t('audit.dTask')}: ${taskTitle(v, tasks[v].title)}`;
         if (k === 'steps' && Array.isArray(v)) return `${t('audit.dSteps')}: ${v.map((x) => taskTitle(x, tasks[x]?.title)).join(', ')}`;
-        // Sức khỏe máy / agent sập: đổi mã mục kiểm thành tên, thời điểm thành giờ.
         if (k === 'errors' && Array.isArray(v)) return v.map((e) => `${t(`health.check.${e?.id}`)}${e?.value ? ` (${e.value})` : ''}`).join(', ');
         if (k === 'fixed' && Array.isArray(v)) return `${t('audit.dFixed')}: ${v.map((id) => t(`health.check.${id}`)).join(', ')}`;
         if (k === 'at' && Number.isFinite(v)) return fmt.dateTime(v);
@@ -98,7 +96,6 @@ export function AuditPage({ state }) {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {shown.map((r) => {
                   const text = detailText(r.detail);
-                  // Sự kiện của agent ghi người làm là 'agent:<mã>': đổi thành tên agent.
                   const actorId = r.actor?.startsWith('agent:') ? r.actor.slice(6) : r.actor;
                   const actor = names.get(actorId) ?? (isUuid(actorId) ? actorId.slice(0, 8) : r.actor);
                   return (

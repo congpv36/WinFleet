@@ -1,5 +1,3 @@
-// Lệnh `start`: dùng cho bản đóng gói (Run-Agent.bat). Đọc agent.config.json, lần đầu hỏi mã enroll
-// và tên máy rồi đăng ký, các lần sau chạy agent ngay.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,7 +5,6 @@ import { enroll } from './enroll.js';
 
 export const MAX_ENROLL_TRIES = 3;
 
-/** Thay %TÊN% bằng biến môi trường (ví dụ %LOCALAPPDATA%). Biến không có thì giữ nguyên để lỗi lộ ra. */
 export function expandEnv(s, env = process.env) {
   return String(s).replace(/%([A-Za-z0-9_]+)%/g, (m, name) => {
     const key = Object.keys(env).find((k) => k.toUpperCase() === name.toUpperCase());
@@ -15,7 +12,6 @@ export function expandEnv(s, env = process.env) {
   });
 }
 
-/** Đọc agent.config.json. Đường dẫn tương đối tính từ thư mục chứa file cấu hình. */
 export function loadConfig(file, env = process.env) {
   let raw;
   try {
@@ -36,7 +32,6 @@ export function loadConfig(file, env = process.env) {
   };
 }
 
-/** Cấu hình máy trong file -> biến môi trường mà các tác vụ đang đọc. Biến đã đặt sẵn thì ưu tiên biến. */
 export function applyMachineConfig(cfg, env = process.env) {
   if (cfg.playwinExe && !env.OPSHUB_PLAYWIN_EXE) env.OPSHUB_PLAYWIN_EXE = cfg.playwinExe;
   if (cfg.browserChannel && !env.OPSHUB_BROWSER_CHANNEL) env.OPSHUB_BROWSER_CHANNEL = cfg.browserChannel;
@@ -44,12 +39,6 @@ export function applyMachineConfig(cfg, env = process.env) {
 
 export const isEnrolled = (dir) => fs.existsSync(path.join(dir, 'agent.json'));
 
-/**
- * Chưa có danh tính thì hỏi mã enroll và đăng ký (tối đa MAX_ENROLL_TRIES lần).
- * Tên agent do Master đặt lúc tạo mã; agent không hỏi tên. Tên máy Windows chỉ gửi kèm cho Master cũ (mã chưa có tên).
- * ask(câu hỏi) trả chuỗi người nhập, hoặc null khi hết đầu vào (đóng cửa sổ, Ctrl+C).
- * Trả true nếu đã có/đã đăng ký được danh tính.
- */
 export async function ensureEnrolled({ dir, masterUrl, ask, print, hostname = os.hostname() }) {
   if (isEnrolled(dir)) return true;
   print('');

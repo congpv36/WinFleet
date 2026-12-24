@@ -1,4 +1,3 @@
-// Trang Cập nhật: tải bản agent mới (.update) lên Master, chọn agent để cập nhật, theo dõi, hủy / thử lại.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Package, Pencil, RefreshCw, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import { api, apiUpload } from '../api.js';
@@ -9,10 +8,8 @@ import { UPDATE_STATE, cmpVersion } from '../lib/labels.js';
 
 const TH = 'px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400';
 const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} MB`;
-/** Ghi chú bản phát hành: tối đa (khớp Master). */
 const MAX_NOTE = 500;
 
-/** Đọc ghi chú lúc đóng gói (--note) trong dòng đầu của file .update; lỗi thì trả ''. */
 async function readPackNote(file) {
   try {
     const head = await file.slice(0, 4096).text();
@@ -51,7 +48,6 @@ export function UpdateStateBadge({ agent }) {
   );
 }
 
-/** Lý do agent không chọn được cho bản `version` (null = chọn được). */
 function blockReason(a, version) {
   if (cmpVersion(a.version, version) >= 0) return 'newer';
   if (a.online && a.selfUpdate === false) return 'notSupported';
@@ -64,7 +60,7 @@ export function UpdatesPage({ state, refresh }) {
   const fileRef = useRef(null);
   const [file, setFile] = useState(null);
   const [note, setNote] = useState('');
-  const [editing, setEditing] = useState(null); // { version, note }
+  const [editing, setEditing] = useState(null);
   const [savingNote, setSavingNote] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [version, setVersion] = useState('');
@@ -75,11 +71,9 @@ export function UpdatesPage({ state, refresh }) {
 
   const releases = useMemo(() => [...(state?.releases ?? [])].sort((a, b) => cmpVersion(b.version, a.version)), [state?.releases]);
   const agents = useMemo(() => (state?.agents ?? []).filter((a) => !a.revoked), [state?.agents]);
-  // Mặc định chọn bản mới nhất; bản đang chọn bị xóa thì quay về bản mới nhất.
   useEffect(() => {
     if (releases.length && !releases.some((r) => r.version === version)) setVersion(releases[0].version);
   }, [releases, version]);
-  // Bỏ chọn các agent không còn chọn được (đã lên bản mới, bị thu hồi...).
   useEffect(() => {
     setSelected((prev) => {
       const ok = new Set([...prev].filter((id) => agents.some((a) => a.id === id && !blockReason(a, version))));

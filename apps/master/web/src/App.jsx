@@ -1,4 +1,3 @@
-// Khung ứng dụng: đăng nhập, sidebar, điều hướng theo hash, dữ liệu Master làm mới 2 giây/lần.
 import { useCallback, useEffect, useState } from 'react';
 import { Menu } from 'lucide-react';
 import { getToken, setToken, setUnauthorizedHandler, tryDevLogin } from './api.js';
@@ -131,11 +130,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // Lưu KHÓA từ điển (không lưu câu đã dịch) để đổi ngôn ngữ ở trang đăng nhập vẫn đúng.
     setUnauthorizedHandler(() => logout('login.expired'));
   }, [logout]);
 
-  // Chế độ dev của Master: mở trên chính máy Master thì tự đăng nhập.
   useEffect(() => {
     if (getToken()) return;
     tryDevLogin().then((t) => {

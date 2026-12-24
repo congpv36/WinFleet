@@ -1,4 +1,3 @@
-// English dictionary. Keys must match vi.js (checked by test/web-ui.test.js).
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export const en = {

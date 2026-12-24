@@ -11,7 +11,6 @@ import { AGENT_VERSION } from './version.js';
 
 const CLOCK_SKEW_GRACE_MS = 60_000;
 
-/** Giải thích các mã Master đóng kết nối mà người dùng cần làm gì đó (mã khác: mạng chập chờn, tự thử lại). */
 export function closeHint(code, revokeHint) {
   if (code === CLOSE.REVOKED)
     return `Agent này đã bị THU HỒI trên Master, sẽ không nối lại được. ${revokeHint ?? 'Muốn dùng lại máy này phải enroll lại (xóa agent.json cũ).'}`;
@@ -29,10 +28,6 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-/**
- * Agent chạy trên máy khách. Luôn là bên chủ động nối ra Master (outbound), nên máy khách
- * không phải mở cổng. Việc nhận vào đi qua 4 cửa: ký số -> đúng agent -> chống chạy lặp -> whitelist.
- */
 export function createAgent(opts) {
   const dir = opts.dir;
   const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'agent.json'), 'utf8'));
@@ -42,9 +37,7 @@ export function createAgent(opts) {
   const ctx = { log, networkInterfaces: os.networkInterfaces, ...opts.context };
   const backoff = { min: opts.reconnectMinMs ?? 1000, max: opts.reconnectMaxMs ?? 30_000 };
   const version = opts.version ?? AGENT_VERSION;
-  // Đang chuẩn bị tự cập nhật: không nhận job mới.
   let draining = false;
-  // Đồng hồ máy (thay được trong test). Độ lệch so với Master đo lúc nhận welcome: hạn job so theo giờ Master.
   const now = opts.now ?? Date.now;
   let clockOffsetMs = null;
   let helloSentAt = null;
@@ -59,19 +52,16 @@ export function createAgent(opts) {
 
   const queue = [];
   const inFlight = new Set();
-  // Chạy song song tối đa maxParallel job; hai job CÙNG loại không chạy chồng nhau (một app không mở hai lần được).
   const maxParallel = Math.max(1, opts.maxParallel ?? 4);
   const runningTypes = new Set();
 
-  // Trạng thái tóm tắt cho dòng trạng thái (tiêu đề cửa sổ): báo qua opts.onStatus mỗi khi đổi.
   const summary = { name: null, version, conn: 'connecting', attempt: 0, closeCode: null, update: null, lastJob: null, health: null };
-  const running = new Map(); // jobId -> loại việc đang chạy
+  const running = new Map();
   function emitStatus() {
     if (!opts.onStatus) return;
     try {
       opts.onStatus({ ...summary, running: [...running.values()], queued: queue.length });
     } catch {
-      /* lỗi hiển thị không được làm hỏng agent */
     }
   }
 
@@ -83,8 +73,6 @@ export function createAgent(opts) {
     return false;
   };
 
-  // ---------- Ứng dụng trên máy (PlayWin...): tìm ở nền, báo Master để hiện trên trang Agent ----------
-  // Không chặn hello (Master chỉ chờ hello 10 giây): hello mang kết quả lần trước, tìm lại xong thì gửi tin 'apps'.
   let lastApps = null;
   const reportApps = (apps) => {
     if (!apps || typeof apps !== 'object') return;
@@ -105,8 +93,6 @@ export function createAgent(opts) {
     }
   }
 
-  // ---------- Sức khỏe máy: kiểm ở nền sau khi nối, định kỳ, và sau mỗi job không thành công ----------
-  // Chỉ gửi Master khi kết quả đổi (so mục + mức), hoặc đã 1 giờ chưa gửi.
   const healthOff = opts.health === false;
   const probeOpt = opts.healthProbe ? { probe: opts.healthProbe } : {};
   const healthDirs = [dir, ...(opts.installDir ? [opts.installDir] : [])];
@@ -157,7 +143,6 @@ export function createAgent(opts) {
     }
   }
 
-  // ---------- Kết nối ----------
   function connect() {
     if (stopped) return;
     const url = cfg.masterUrl.replace(/^http/i, 'ws').replace(/\/+$/, '') + '/agent';
@@ -189,7 +174,7 @@ export function createAgent(opts) {
       if (ws === sock) ws = null;
       welcomed = false;
       clearInterval(healthTimer);
-      lastHealthSent = { key: null, at: 0 }; // nối lại thì gửi lại kết quả kiểm
+      lastHealthSent = { key: null, at: 0 };
       if (!stopped) {
         summary.conn = 'reconnecting';
         summary.closeCode = code;
@@ -197,7 +182,6 @@ export function createAgent(opts) {
         emitStatus();
         log(`Mất kết nối Master (mã ${code}), sẽ thử lại`);
         const hint = closeHint(code, opts.revokeHint);
-        // Chỉ nhắc khi mã đổi, tránh lặp cùng một câu mỗi lần thử lại.
         if (hint && code !== lastHintCode) log(hint);
         lastHintCode = code;
         scheduleReconnect();
@@ -223,7 +207,6 @@ export function createAgent(opts) {
       case 'welcome': {
         welcomed = true;
         attempt = 0;
-        // serverTime: giờ Master lúc gửi welcome. So với thời điểm giữa hello và welcome để bớt sai số đường truyền.
         if (Number.isFinite(msg.serverTime)) {
           const halfTrip = helloSentAt ? (Date.now() - helloSentAt) / 2 : 0;
           clockOffsetMs = Math.round(msg.serverTime - (now() - halfTrip));
@@ -238,13 +221,10 @@ export function createAgent(opts) {
         const hbMs = Number(msg.heartbeatMs) > 0 ? Number(msg.heartbeatMs) : 30_000;
         clearInterval(hbTimer);
         hbTimer = setInterval(() => send({ t: 'hb', ts: Date.now() }), hbMs);
-        // Store-and-forward: gửi lại mọi kết quả Master chưa xác nhận.
         for (const r of state.pending()) send(r);
         opts.onConnected?.();
-        // Agent sập lần trước: báo lý do một lần.
         const crash = pendingCrash(dir);
         if (crash && send({ t: 'crash', crash })) markCrashSent(dir);
-        // Sau cùng, ở nền: tìm ứng dụng rồi tự kiểm sức khỏe (không làm chậm tín hiệu "đã nối" cho bộ giám sát).
         detectAppsInBackground().finally(runHealth);
         clearInterval(healthTimer);
         if (healthEveryMs > 0 && !healthOff) {
@@ -270,7 +250,6 @@ export function createAgent(opts) {
     }
   }
 
-  // ---------- Nhận và chạy job ----------
   function handleJob({ job, sig }) {
     if (!job || typeof job.id !== 'string') return;
     const reject = (error) => {
@@ -284,11 +263,10 @@ export function createAgent(opts) {
 
     const done = state.getDone(job.id);
     if (done) {
-      send(done); // đã chạy rồi: chỉ gửi lại kết quả cũ, không chạy lại
+      send(done);
       return;
     }
     if (inFlight.has(job.id)) return;
-    // So theo giờ Master (giờ máy + độ lệch đo lúc nối): máy chỉnh sai giờ vẫn nhận đúng job còn hạn.
     if (now() + (clockOffsetMs ?? 0) > job.expiresAt + CLOCK_SKEW_GRACE_MS) {
       const skew = Math.abs(clockOffsetMs ?? 0) > CLOCK_SKEW_GRACE_MS ? ` (giờ máy lệch Master ~${Math.round(clockOffsetMs / 1000)} giây)` : '';
       return reject(`expired${skew}`);
@@ -306,7 +284,6 @@ export function createAgent(opts) {
     emitStatus();
   }
 
-  /** Lấy các job trong hàng đợi chạy được ngay: còn chỗ, và chưa có job cùng loại đang chạy. */
   function schedule() {
     for (let i = 0; i < queue.length && runningTypes.size < maxParallel; ) {
       const item = queue[i];
@@ -336,7 +313,6 @@ export function createAgent(opts) {
     let data = null;
     let error = null;
     try {
-      // Kiểm nhanh điều kiện máy trước khi chạy (ổ đầy, không ghi được, không có màn hình): thiếu thì "cần người", không mở gì.
       const bad = healthOff ? [] : await preflight({ dir, needsDesktop: !!task.needsDesktop, ...probeOpt });
       if (bad.length) {
         status = 'needs_human';
@@ -354,18 +330,16 @@ export function createAgent(opts) {
       error = e?.message ?? String(e);
     }
     const result = { t: 'result', jobId: job.id, status, data, error, startedAt, finishedAt: Date.now() };
-    state.putResult(job.id, result); // ghi bền TRƯỚC khi gửi
+    state.putResult(job.id, result);
     inFlight.delete(job.id);
     running.delete(job.id);
     log(`Job ${job.id.slice(0, 8)} (${job.type}) -> ${status}`);
     send(result);
     summary.lastJob = { type: job.type, status, at: result.finishedAt };
     emitStatus();
-    // Job không thành công: kiểm lại máy, có thể lỗi do máy (đĩa, RAM, phiên Windows...).
     if (status !== 'ok') runHealth();
   }
 
-  /** Chờ tới khi không còn job nào (đang chạy hoặc chờ chạy). Trả true nếu rảnh, false nếu hết thời gian. */
   async function waitIdle(maxMs) {
     const end = Date.now() + maxMs;
     while (inFlight.size > 0) {
@@ -380,7 +354,6 @@ export function createAgent(opts) {
         cfg,
         version,
         log,
-        // Ghi lại trạng thái cập nhật cho dòng trạng thái rồi mới gửi Master.
         send: (m) => {
           if (m?.t === 'update_status') {
             summary.update = ['draining', 'downloading', 'ready'].includes(m.state) ? { version: m.version, state: m.state } : null;
@@ -413,11 +386,9 @@ export function createAgent(opts) {
     get connected() {
       return welcomed;
     },
-    /** Kết quả tự kiểm gần nhất (cho test). */
     get health() {
       return lastHealth;
     },
-    /** Độ lệch giờ Master − giờ máy, ms (null khi chưa nối). */
     get clockOffsetMs() {
       return clockOffsetMs;
     },

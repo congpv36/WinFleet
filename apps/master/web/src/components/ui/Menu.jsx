@@ -1,13 +1,8 @@
-// Menu thao tác "⋯" tự viết: bấm nút mở danh sách lệnh, Esc / bấm ra ngoài để đóng, ↑ ↓ để chọn.
-// Danh sách đặt `position: fixed` theo vị trí nút để không bị bảng (overflow) cắt mất.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreHorizontal } from 'lucide-react';
 import { cx } from '../../lib/cx.js';
 
-/**
- * items: [{ label, icon?, danger?, onSelect, separator? }]
- */
 export function Menu({ label, items }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState(null);
@@ -51,7 +46,6 @@ export function Menu({ label, items }) {
     };
   }, [open]);
 
-  // Mở menu: đưa focus vào lệnh đầu (sau khi danh sách đã có vị trí và hiện ra).
   useEffect(() => {
     if (open && pos) list.current?.querySelector('[role="menuitem"]')?.focus();
   }, [open, pos]);

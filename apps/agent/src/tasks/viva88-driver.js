@@ -1,22 +1,5 @@
-/**
- * Driver thật cho Viva88: mở trình duyệt có sẵn trên máy (channel do browser-locate.js chọn: Edge rồi Chrome; ép bằng OPSHUB_BROWSER_CHANNEL,
- * ví dụ "chrome") bằng playwright-core, ngữ cảnh mới cho mỗi job (không giữ cookie, không lưu mật khẩu).
- *
- * Trang dùng: https://www.viva88.net/b/en (tiếng Anh, theo yêu cầu người dùng). Chữ trên nút/nhãn được nhận
- * cả tiếng Anh lẫn tiếng Việt (bảng LABEL) vì cấu trúc trang hai ngôn ngữ giống nhau.
- *
- * Bản /b/en (chạy thật 2026-12-21): nút "Login", popup "OK"; trang thành viên: "Bet Credit" (= Hạn mức còn lại),
- * "Cash Balance" (= Số dư), nút "Logout".
- * Khảo sát bản tiếng Việt /b/vn, cùng cấu trúc:
- *  - Popup "Cảnh giác" (nút OK) và thông báo cookie ("Tôi đồng ý").
- *  - Nút "Đăng nhập" ở thanh trên mở hộp đăng nhập: #username, #password, nút a.btn--secondary "Đăng nhập" rộng ~350px.
- *  - Đăng nhập xong chuyển sang d.viva88.net (Home/Index rồi Sports/). Khối .c-side-account__row:
- *    "Hạn mức còn lại | UT | 1,000", "Số dư | UT | 0". Nút đăng xuất: .c-btn "Đăng Xuất".
- *  - Đăng xuất xong quay về www.viva88.net/b/vn?fromMode=3, ô #username hiện lại.
- */
 const HOME_URL = 'https://www.viva88.net/b/en';
 
-/** Nhãn trên trang, nhận cả tiếng Anh và tiếng Việt. */
 const LABEL = {
   popup: /^(OK|Tôi đồng ý|I agree|Agree|Accept|Accept all)$/i,
   login: /^\s*(Đăng nhập|Login|Log in|Sign in)\s*$/i,
@@ -61,7 +44,6 @@ function makeSite(browser, context, page) {
     }
   }
 
-  /** Nút gửi đăng nhập: phần tử bấm được có chữ Login/"Đăng nhập" RỘNG NHẤT (nút trong hộp, không phải nút trên thanh). */
   async function submitButton() {
     const all = page.locator('button, a, [role=button], input[type=submit]').filter({ hasText: LABEL.login });
     let best = null;
@@ -77,8 +59,6 @@ function makeSite(browser, context, page) {
     return best;
   }
 
-  // Chữ trong HỘP ĐĂNG NHẬP và các vùng thông báo (alert/toast/error), không đọc cả trang: danh sách trận đấu
-  // tải động có thể chứa tên như "Saigon" làm khớp nhầm mẫu lỗi. innerText không gồm giá trị ô nhập.
   const visibleLines = (p) =>
     p
       .evaluate(() => {
@@ -109,7 +89,6 @@ function makeSite(browser, context, page) {
 
   const onMemberSite = () => pages().some((p) => /^https:\/\/d\.viva88\.net\//i.test(p.url()));
 
-  /** Phần tử có thật sự nằm trên cùng tại tâm của nó không (không bị lớp phủ/hộp khác che)? */
   const onTop = (loc) =>
     loc
       .evaluate((el) => {
@@ -121,10 +100,6 @@ function makeSite(browser, context, page) {
       .catch(() => false);
 
   return {
-    /**
-     * Mở hộp đăng nhập: ô #username/#password LUÔN được coi là "hiển thị" kể cả khi hộp chưa mở (bị che),
-     * nên phải bấm "Đăng nhập" ở thanh trên rồi chờ tới khi nút gửi trong hộp thật sự nằm trên cùng.
-     */
     async findLoginForm({ timeoutMs }) {
       const end = Date.now() + timeoutMs;
       let lastHeaderClick = 0;
@@ -209,7 +184,6 @@ function makeSite(browser, context, page) {
       if (!(await btn.isVisible().catch(() => false))) return { verified: false };
       target.on('dialog', (d) => d.accept().catch(() => {}));
       await btn.click({ timeout: 5000 });
-      // Đọc lại để xác minh: không còn ở trang thành viên, không còn nút Đăng Xuất, ô đăng nhập hiện lại.
       const end = Date.now() + timeoutMs;
       for (;;) {
         const p = pages().find((x) => /viva88\.net/i.test(x.url())) ?? target;

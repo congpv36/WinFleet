@@ -6,38 +6,20 @@ const LOGIN_TIMEOUT_MS = 30_000;
 const CREDIT_TIMEOUT_MS = 20_000;
 const LOGOUT_TIMEOUT_MS = 20_000;
 
-/**
- * web.viva88.credit - mở trang Viva88, ĐĂNG NHẬP, LẤY CREDIT (Hạn mức còn lại, Số dư), rồi ĐĂNG XUẤT.
- *
- * Kết quả:
- *   ok           lấy được credit VÀ đã xác minh đăng xuất (đọc lại: nút Đăng Xuất biến mất, ô đăng nhập hiện lại)
- *   fail         sai tài khoản/mật khẩu (kèm câu báo lỗi của trang), không mở được trang, hết thời gian
- *   needs_human  gặp captcha/mã xác minh, hoặc lấy được credit nhưng KHÔNG xác minh được đã đăng xuất
- * dryRun: mở trang, tìm thấy form đăng nhập rồi đóng trình duyệt; KHÔNG điền, KHÔNG bấm.
- *
- * Địa chỉ trang cố định trong code (không nhận từ job). Trình duyệt mở mới cho mỗi job (không giữ cookie).
- * Trình duyệt: agent tự tìm Edge rồi Chrome trên máy (browser-locate.js); không có thì needs_human, không mở gì.
- * Nhánh "sai mật khẩu" chưa thấy thật (chưa thử để tránh khóa tài khoản): nhận biết theo câu báo lỗi trên trang.
- * Mật khẩu không bao giờ được đưa vào data, error hay log.
- */
 export const viva88Credit = {
   type: 'web.viva88.credit',
-  // Mở cửa sổ trình duyệt: cần phiên Windows có màn hình (agent kiểm trước khi chạy).
   needsDesktop: true,
   timeoutMs: OPEN_TIMEOUT_MS + LOGIN_TIMEOUT_MS + CREDIT_TIMEOUT_MS + LOGOUT_TIMEOUT_MS + 20_000,
 
   async run(params, ctx = {}) {
     const log = ctx.log ?? (() => {});
     const { username, password, dryRun = false } = params;
-    // Tìm trình duyệt trên máy; báo kết quả cho agent (agent gửi lại Master để hiện trên trang Agent).
-    // Test cắm driver giả thì bỏ qua bước tìm, trừ khi cắm cả locateBrowser giả.
     const browser = ctx.viva88Driver && !ctx.locateBrowser ? null : await (ctx.locateBrowser ?? locateBrowser)();
     if (browser) ctx.onAppsFound?.({ browser });
     if (browser && !browser.channel) {
       return { status: 'needs_human', data: { username, dryRun, loggedIn: false }, error: browser.error };
     }
     const driver = ctx.viva88Driver ?? createViva88Driver({ channel: browser.channel });
-    // Che mật khẩu; chỉ giữ dòng đầu, bỏ mã màu ANSI (lỗi Playwright kèm cả nhật ký gọi hàm dài).
     const hide = (s) =>
       String(s ?? '')
         .split(password)

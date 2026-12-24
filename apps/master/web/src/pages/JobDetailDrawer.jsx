@@ -1,4 +1,3 @@
-// Ngăn chi tiết một job: thông tin, tham số (mật khẩu chỉ hiện ***), kết quả dạng bảng và JSON thô.
 import { AlertCircle } from 'lucide-react';
 import { JobStatusBadge } from '../components/status.jsx';
 import { Drawer } from '../components/ui/index.js';
@@ -73,7 +72,6 @@ function ResultView({ job }) {
           rows={[
             [t('detail.account'), r.username],
             [t('detail.loggedOut'), t(r.loggedOut ? 'detail.verified' : 'detail.notVerified')],
-            // Nhãn dòng (title) lấy nguyên văn từ trang Viva88.
             ...(r.rows ?? []).map((x) => [x.title, `${x.currency ?? ''} ${x.value}`]),
           ]}
         />

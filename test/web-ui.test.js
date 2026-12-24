@@ -1,4 +1,3 @@
-// Test Master phục vụ giao diện React (bản build giả trong thư mục tạm) và kiểm nguồn giao diện không dùng innerHTML.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -104,7 +103,6 @@ test('nguồn giao diện không dùng innerHTML / dangerouslySetInnerHTML (nguy
   }
 });
 
-// ---------- Đa ngôn ngữ ----------
 const { vi } = await import('../apps/master/web/src/i18n/vi.js');
 const { en } = await import('../apps/master/web/src/i18n/en.js');
 
@@ -140,7 +138,6 @@ test("mọi khóa t('...') trong nguồn giao diện đều có trong từ đi�
       if (e.isDirectory()) walk(p);
       else if (/\.jsx?$/.test(e.name) && !p.includes(`${path.sep}i18n${path.sep}`)) {
         const src = fs.readFileSync(p, 'utf8');
-        // t('a.b'), t("a.b"), và chuỗi khóa dạng 'nhom.khoa' trong các bảng (label: 'jobs.fAll', PARAM_LABEL...).
         for (const m of src.matchAll(/\bt\(\s*['"]([a-zA-Z]+\.[a-zA-Z_]+)['"]/g)) used.add(m[1]);
         for (const m of src.matchAll(/['"]((?:common|nav|sidebar|banner|login|jobStatus|agentStatus|time|result|overview|agents|enroll|dispatch|jobs|detail|audit|settings)\.[a-zA-Z_]+)['"]/g)) used.add(m[1]);
       }

@@ -1,8 +1,3 @@
-// Đóng gói agent thành file zip cho máy khách: kèm node.exe, bấm đúp Run-Agent.bat là chạy.
-//   npm run pack:agent                      (địa chỉ Master lấy từ pack.config.json ở thư mục gốc)
-//   npm run pack:agent -- --master http://IP:8080 [--out release] [--no-node] [--data-dir "%LOCALAPPDATA%\OpsHub\agent"]
-// Tham số dòng lệnh được ưu tiên hơn pack.config.json.
-// Chỉ chép theo danh sách cho phép, rồi kiểm lại: gói không được chứa danh tính, trạng thái hay dữ liệu Master.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,9 +9,7 @@ export const PACK_NAME = 'opshub-agent';
 export const UPDATE_FORMAT = 'opshub-agent-update';
 export const PACK_CONFIG = path.join(ROOT, 'pack.config.json');
 export const DEFAULT_DATA_DIR = '%LOCALAPPDATA%\\OpsHub\\agent';
-/** Thư viện agent cần lúc chạy (phải không có phụ thuộc con, xem checkNoSubDeps). */
 const RUNTIME_DEPS = ['ws', 'playwright-core'];
-/** Tên file/thư mục không bao giờ được nằm trong gói. */
 const FORBIDDEN = [/^agent\.json$/i, /^state\.json(\.tmp)?$/i, /^agent\.lock$/i, /^\.env/i, /\.db(-wal|-shm)?$/i, /^agent-data$/i, /^data$/i];
 
 function findModule(name) {
@@ -36,10 +29,8 @@ function checkNoSubDeps(dir) {
 const copyDir = (src, dst) =>
   fs.cpSync(src, dst, { recursive: true, dereference: true, filter: (p) => !FORBIDDEN.some((re) => re.test(path.basename(p))) });
 
-/** Văn bản cho Windows: xuống dòng CRLF, có BOM để Notepad cũ hiện đúng tiếng Việt. */
 const writeWinText = (file, text) => fs.writeFileSync(file, '\uFEFF' + text.replace(/\r?\n/g, '\r\n'));
 
-/** Liệt kê mọi file/thư mục trong gói vi phạm FORBIDDEN. */
 export function findForbidden(dir) {
   const bad = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true, recursive: true })) {
@@ -49,13 +40,11 @@ export function findForbidden(dir) {
 }
 
 function zipDir(parent, names, outFile) {
-  // Windows 10+ có sẵn bsdtar (tar.exe) nén được zip; dùng đúng bản trong System32 (tar của Git Bash là GNU, không làm zip).
   const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
   const r = spawnSync(tar, ['-a', '-c', '-f', outFile, '-C', parent, ...[].concat(names)], { encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`Nén zip thất bại: ${r.error?.message ?? r.stderr}`);
 }
 
-/** Đóng gói; trả { zip, size, files }. */
 export function packAgent({ master, out = path.join(ROOT, 'release'), withNode = true, dataDir = DEFAULT_DATA_DIR, version: versionOverride, note, warn = console.warn }) {
   if (!/^https?:\/\/[^\s/]+/i.test(master ?? '')) throw new Error('Thiếu hoặc sai --master (ví dụ --master http://103.0.0.1:8080).');
   const masterUrl = master.replace(/\/+$/, '');
@@ -71,13 +60,10 @@ export function packAgent({ master, out = path.join(ROOT, 'release'), withNode =
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'opshub-pack-'));
   try {
     const pkg = path.join(stage, PACK_NAME);
-    // Bố cục: launcher/ (bộ giám sát, không tự cập nhật) + versions/<v>/ (agent + thư viện, tự cập nhật được) + current.json.
     const vdir = path.join(pkg, 'versions', version);
-    // Code agent + package.json (có "type": "module", thiếu là Node đọc sai cú pháp import).
     copyDir(path.join(ROOT, 'apps/agent/src'), path.join(vdir, 'agent/src'));
     fs.copyFileSync(path.join(ROOT, 'apps/agent/package.json'), path.join(vdir, 'agent/package.json'));
     if (versionOverride) fs.writeFileSync(path.join(vdir, 'agent/src/version.js'), `export const AGENT_VERSION = '${version}';\n`);
-    // Gói dùng chung: chép thật (trong repo là symlink của workspace).
     copyDir(path.join(ROOT, 'packages/shared/src'), path.join(vdir, 'node_modules/@opshub/shared/src'));
     fs.copyFileSync(path.join(ROOT, 'packages/shared/package.json'), path.join(vdir, 'node_modules/@opshub/shared/package.json'));
     for (const name of RUNTIME_DEPS) {
@@ -103,10 +89,8 @@ export function packAgent({ master, out = path.join(ROOT, 'release'), withNode =
     const zip = path.join(path.resolve(out), `${PACK_NAME}-v${version}.zip`);
     fs.rmSync(zip, { force: true });
     zipDir(stage, PACK_NAME, zip);
-    // Bản cập nhật (.update): dòng JSON mô tả + zip của versions/<v> (không kèm node.exe). Tải lên Master trang Cập nhật.
     const inner = path.join(stage, 'update.zip');
     zipDir(vdir, ['agent', 'node_modules'], inner);
-    // Ghi chú (--note) đi kèm dòng mô tả; Master lấy làm ghi chú bản phát hành nếu lúc tải lên không nhập ghi chú khác.
     const header = JSON.stringify({ format: UPDATE_FORMAT, version, protocol: 1, createdAt: Date.now(), ...(noteText ? { note: noteText } : {}) });
     const update = path.join(path.resolve(out), `${PACK_NAME}-${version}.update`);
     fs.writeFileSync(update, Buffer.concat([Buffer.from(header + '\n'), fs.readFileSync(inner)]));
@@ -117,7 +101,6 @@ export function packAgent({ master, out = path.join(ROOT, 'release'), withNode =
   }
 }
 
-/** Đọc pack.config.json (không bắt buộc). Không có file thì trả {}; file hỏng thì báo lỗi. */
 export function loadPackConfig(file = PACK_CONFIG) {
   if (!fs.existsSync(file)) return {};
   try {
