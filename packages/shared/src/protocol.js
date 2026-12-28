@@ -94,6 +94,13 @@ export const TASK_CATALOG = {
     validate: (params = {}) => validateLoginParams(params),
   },
 
+  'app.runningwin2.account': {
+    title: 'RunningWin2: đăng nhập, lấy thông tin tài khoản',
+    readOnly: false,
+    secretParams: ['password'],
+    validate: (params = {}) => validateLoginParams(params),
+  },
+
   'web.viva88.credit': {
     title: 'Viva88: đăng nhập, lấy credit, đăng xuất',
     readOnly: false,

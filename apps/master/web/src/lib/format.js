@@ -2,6 +2,7 @@ export function makeFormat(t, locale) {
   const dateTime = (ts) => (ts ? new Date(ts).toLocaleString(locale) : '—');
   return {
     dateTime,
+    zoneTime: (ts, timeZone) => (ts ? new Date(ts).toLocaleString(locale, { timeZone, dateStyle: 'short', timeStyle: 'short' }) : '—'),
     time: (ts) => (ts ? new Date(ts).toLocaleTimeString(locale) : '—'),
     num: (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? '?' : Number(v).toLocaleString(locale)),
     ago(ts, now = Date.now()) {

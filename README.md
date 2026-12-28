@@ -113,6 +113,29 @@ Trên giao diện, ở khu **Giao việc** thêm việc "Mở và đăng nhập 
   (thành công, thất bại hay chạy thử), nên cổng chỉ mở trong lúc chạy tác vụ.
 - Agent phải chạy trong phiên Windows đang đăng nhập (terminal trên desktop/RDP) để mở được cửa sổ app.
 
+## Lịch hẹn
+
+Trang **Giao việc** chọn **Đặt lịch** (một lần, hằng ngày, theo thứ; **giờ của máy chạy Master**, theo múi giờ Windows của máy đó), quản lý ở trang **Lịch hẹn**. Code: `apps/master/src/schedules.js` và phần lịch trong `server.js`.
+
+- Master kiểm lịch mỗi giây, đến giờ thì tạo đợt việc như giao tay; agent không cần cập nhật. Đẩy lịch sang lượt sau và tạo job nằm trong một giao dịch SQLite, nên một lượt không bị giao hai lần.
+- Agent bận/offline/đang cập nhật hoặc Master vừa bật lại: chờ tối đa `graceMin` phút (1-240, mặc định 15). Quá hạn: ghi "bị lỡ" kèm lý do, cảnh báo ở Tổng quan, không chạy bù.
+- Hai lịch cùng giờ cùng agent chạy lần lượt; lịch sau vẫn tính thời gian chờ từ giờ hẹn của nó.
+- Mật khẩu mã hóa AES-256-GCM trong bảng `schedules`, khóa ở `data/schedule.key`. **Sao lưu `data/` phải kèm file này**; mất khóa thì lịch tự dừng và phải nhập lại mật khẩu. Ai lấy được cả thư mục `data/` thì giải mã được.
+- Múi giờ của máy agent không ảnh hưởng lịch. Đổi múi giờ Windows của máy Master thì phải chạy lại Master; lúc khởi động Master tính lại các lịch theo giờ mới, lịch một lần đã qua giờ thì ghi bị lỡ, không chạy.
+- Thu hồi agent thì lịch của agent đó tự dừng.
+- API: `POST /api/schedules`, `PUT`/`DELETE /api/schedules/:id`, `POST /api/schedules/:id/pause|resume|run`.
+
+## Tác vụ `app.runningwin2.account`: đăng nhập RunningWin2, lấy thông tin tài khoản
+
+Ở khu **Giao việc** thêm việc "RunningWin2: đăng nhập, lấy thông tin tài khoản", nhập Username/Password, chọn agent rảnh (agent bản 0.5.0 trở lên).
+
+- Trình tự: mở `AppLauncher.exe` → điền ID/Password → Login → chờ tiêu đề cửa sổ chính → đọc → đóng app (đóng cửa sổ quảng cáo, bấm Yes ở "Quit this program?"). Lần chạy thật mất khoảng 30 giây.
+- Kết quả: `accountId`, `expiredAt` (giờ do app hiện, không kèm múi giờ), `daysLeft` (tính theo giờ máy agent), `appVersion`, `closedClean` (false = phải tắt cưỡng bức).
+- RunningWin2 là app .NET WinForms, điều khiển bằng thông điệp cửa sổ Windows qua một tiến trình PowerShell chạy script cố định (`win32-bridge.js`), không thêm phụ thuộc. Không bấm nút nào ngoài Login và Yes khi thoát.
+- App đang mở sẵn: `needs_human`, không đụng vào. Hộp thoại có câu lỗi: `fail`; hộp thoại lạ: `needs_human` kèm nội dung. Nhánh sai mật khẩu **chưa thấy thật**.
+- Tìm app: `runningwin2Exe` trong `agent.config.json` (/ `OPSHUB_RUNNINGWIN2_EXE`) → Registry → `X:\RunningWin2`.
+- Ô "Save Login" của launcher giữ nguyên như trên máy: nếu đang bật, RunningWin2 tự lưu tài khoản vừa đăng nhập vào `Data\User.xml` của nó.
+
 ## Tác vụ `web.viva88.credit`: đăng nhập Viva88, lấy credit, đăng xuất
 
 Trên giao diện, ở khu **Giao việc** thêm việc "Viva88: đăng nhập, lấy credit, đăng xuất", nhập Username/Password, chọn agent rảnh, bấm **Giao việc**. Agent mở trình duyệt có sẵn

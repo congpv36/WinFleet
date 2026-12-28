@@ -11,11 +11,12 @@ import { useTheme } from './hooks/useTheme.js';
 import { ACTIVE_STATUSES } from './lib/labels.js';
 import { AgentsPage } from './pages/AgentsPage.jsx';
 import { AuditPage } from './pages/AuditPage.jsx';
-import { DispatchPage, emptyDraft } from './pages/DispatchPage.jsx';
+import { DispatchPage, emptyDraft, scheduleDraft } from './pages/DispatchPage.jsx';
 import { JobDetailDrawer } from './pages/JobDetailDrawer.jsx';
 import { JobsPage } from './pages/JobsPage.jsx';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { OverviewPage } from './pages/OverviewPage.jsx';
+import { SchedulesPage } from './pages/SchedulesPage.jsx';
 import { SettingsPage } from './pages/SettingsPage.jsx';
 import { UpdatesPage } from './pages/UpdatesPage.jsx';
 
@@ -53,6 +54,21 @@ function Shell({ onLogout, theme, themeMode, setThemeMode, toggleTheme }) {
       break;
     case '/dispatch':
       page = <DispatchPage {...props} draft={draft} setDraft={setDraft} />;
+      break;
+    case '/schedules':
+      page = (
+        <SchedulesPage
+          {...props}
+          editSchedule={(s) => {
+            setDraft(scheduleDraft(s));
+            navigate('/dispatch');
+          }}
+          newSchedule={() => {
+            setDraft((d) => ({ ...(d.scheduleId ? emptyDraft() : d), mode: 'schedule' }));
+            navigate('/dispatch');
+          }}
+        />
+      );
       break;
     case '/jobs':
       page = <JobsPage {...props} />;

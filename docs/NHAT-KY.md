@@ -3,6 +3,22 @@
 Thêm mục mới **ở đầu** file sau mỗi phiên: làm gì, kết quả, quyết định mới, việc dở dang.
 
 
+## 2026-12-28 (tiếp): lịch hẹn
+
+- Người dùng yêu cầu đặt lịch giao việc; duyệt kế hoạch: một lần/hằng ngày/theo thứ, một agent mỗi lịch, mật khẩu lưu mã hóa trên Master, chờ mặc định 15 phút.
+- Master: bảng `schedules`, cột `batches.schedule_id`, `schedules.js` (tính giờ, mã hóa), API, bộ hẹn giờ 1 giây. Giao diện: chọn Giao ngay/Đặt lịch ở Giao việc, trang Lịch hẹn, cảnh báo ở Tổng quan, biểu tượng lịch ở Lịch sử job.
+- `npm test` 139/139 (thêm `test/schedules.test.js` 13 test). Giao diện kiểm bằng Edge ẩn trên Master tạm + agent giả: tạo, sửa giữ mật khẩu, tự chạy đến giờ, bị lỡ, bản điện thoại. Chưa chạy lịch với RunningWin2/PlayWin/Viva88 thật.
+- Sửa múi giờ: bản đầu cố định giờ Việt Nam, nhưng máy Master đặt UTC+8 nên lịch người dùng hẹn bị trễ 1 giờ. Người dùng chọn theo giờ máy Master. Lúc khởi động Master tính lại lịch đã lưu (`realignSchedules`); giao diện hiện giờ máy Master. `npm test` 141/141.
+- Tổng quan có thêm khung "Lịch hẹn" (tối đa 5 lịch, lịch đang bật và cần kiểm tra lên trước).
+- Chưa có: một lịch cho nhiều agent, thứ tự bắt buộc giữa các việc, báo Telegram khi lỡ.
+
+## 2026-12-28: tác vụ RunningWin2 (bản 0.5.0)
+
+- Người dùng yêu cầu việc mới: đăng nhập RunningWin2 và lấy thông tin tài khoản. Tác vụ `app.runningwin2.account` trả mã tài khoản, ngày hết hạn, số ngày còn lại, phiên bản app.
+- Khảo sát thật: `AppLauncher.exe` (đăng nhập, tự cập nhật) mở `RunningWin2.exe`; thông tin nằm ở tiêu đề cửa sổ chính và hộp Account Info (có nút Renew, không đụng). Ô mật khẩu trả chữ rõ khi đọc qua Windows, nên bridge không đọc ô bị che.
+- Chạy thật đạt trên máy này (chạy thử + đăng nhập thật bằng tài khoản người dùng đưa, gọi thẳng handler): khoảng 30 giây, đóng sạch. Chưa chạy qua Master → agent; chưa thấy thật câu lỗi sai mật khẩu.
+- `npm test` 126/126 (thêm `test/runningwin2-account.test.js` 11 test). Bản 0.5.0 chưa đóng gói/đẩy.
+
 ## 2026-12-24 (tiếp): bỏ comment trong code
 
 - Người dùng không muốn có comment trong code. Đã xóa toàn bộ 465 comment trong 79 file JS/JSX (dùng bộ phân tích cú pháp oxc có sẵn trong rolldown để không đụng vào chuỗi/regex), 2 comment trong `index.css`, 3 dòng `rem` trong `Run-Agent.bat`.

@@ -1,5 +1,6 @@
 export const LOGIN_TASKS = {
   'app.playwin.login': { saveKey: 'opshub_playwin_login' },
+  'app.runningwin2.account': { saveKey: 'opshub_runningwin2_login' },
   'web.viva88.credit': { saveKey: 'opshub_viva88_login' },
 };
 export const isLoginTask = (type) => !!LOGIN_TASKS[type];
@@ -21,7 +22,16 @@ export function forgetLogin(type) {
 }
 export const hasAnySavedLogin = () => Object.keys(LOGIN_TASKS).some((t) => loadSavedLogin(t));
 
+export const keepsSecret = (step) => Number.isInteger(step.secretFrom) && !step.password && step.username.trim() === step.savedUsername;
+
 let seq = 0;
+export const storedStep = (x, i) => ({
+  key: ++seq,
+  type: x.type,
+  username: x.params.username ?? '',
+  password: '',
+  ...(isLoginTask(x.type) ? { secretFrom: i, savedUsername: x.params.username } : {}),
+});
 export function makeStep(type, { username = '' } = {}) {
   const step = { key: ++seq, type, username, password: '' };
   const saved = loadSavedLogin(type);
@@ -34,6 +44,7 @@ export function makeStep(type, { username = '' } = {}) {
 
 export function stepParams(step, withPassword) {
   if (!isLoginTask(step.type)) return {};
+  if (withPassword && !step.password) return { username: step.username.trim() };
   return withPassword ? { username: step.username.trim(), password: step.password } : { username: step.username.trim() };
 }
 
@@ -49,6 +60,9 @@ export function resultSummary(job, t, fmt) {
         t('result.viva', { user: r.username, cur: r.currency ?? '', credit: fmt.num(r.creditRemaining), balance: fmt.num(r.balance) }) +
         (r.loggedOut ? t('result.loggedOut') : '')
       );
+    }
+    if (job.type === 'app.runningwin2.account' && r.loggedIn) {
+      return t('result.runningwin2', { user: r.accountId, date: r.expiredAt, days: r.daysLeft });
     }
     if (r.loggedIn) return t('result.loggedIn', { user: r.username });
   }

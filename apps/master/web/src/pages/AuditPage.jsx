@@ -6,7 +6,7 @@ import { Badge, Button, Card, EmptyState, Select, SkeletonRows } from '../compon
 import { useI18n } from '../i18n/index.jsx';
 
 const TH = 'px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400';
-const TONE = { revoke: 'red', clear: 'red', delete: 'red', create: 'blue', enroll: 'green', connect: 'green', disconnect: 'gray', result: 'gray', update: 'blue', health_error: 'red', health_ok: 'green', crash: 'red', offline_long: 'amber' };
+const TONE = { revoke: 'red', clear: 'red', delete: 'red', create: 'blue', enroll: 'green', connect: 'green', disconnect: 'gray', result: 'gray', update: 'blue', health_error: 'red', health_ok: 'green', crash: 'red', offline_long: 'amber', missed: 'red', auto_pause: 'red' };
 const toneOf = (action) => TONE[action.split('.').pop()] ?? 'gray';
 const isUuid = (v) => typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v);
 
@@ -46,6 +46,7 @@ export function AuditPage({ state }) {
         if (k === 'steps' && Array.isArray(v)) return `${t('audit.dSteps')}: ${v.map((x) => taskTitle(x, tasks[x]?.title)).join(', ')}`;
         if (k === 'errors' && Array.isArray(v)) return v.map((e) => `${t(`health.check.${e?.id}`)}${e?.value ? ` (${e.value})` : ''}`).join(', ');
         if (k === 'fixed' && Array.isArray(v)) return `${t('audit.dFixed')}: ${v.map((id) => t(`health.check.${id}`)).join(', ')}`;
+        if (k === 'reason' && detail.scheduleId) return t(`schedule.reason.${v}`);
         if (k === 'at' && Number.isFinite(v)) return fmt.dateTime(v);
         if (k === 'minutes' && Number.isFinite(v)) return t('audit.dOffline', { n: v });
         if (isUuid(v)) return `${k}: ${v.slice(0, 8)}`;

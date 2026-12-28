@@ -1,4 +1,4 @@
-import { Activity, ClipboardList, Download, History, LayoutDashboard, LogOut, Moon, Send, Server, Settings, Sun, X } from 'lucide-react';
+import { Activity, CalendarClock, ClipboardList, Download, History, LayoutDashboard, LogOut, Moon, Send, Server, Settings, Sun, X } from 'lucide-react';
 import { cx } from '../../lib/cx.js';
 import { useI18n } from '../../i18n/index.jsx';
 import { LanguageSwitch } from './LanguageSwitch.jsx';
@@ -7,6 +7,7 @@ export const NAV = [
   { path: '/', key: 'nav.overview', icon: LayoutDashboard },
   { path: '/agents', key: 'nav.agents', icon: Server },
   { path: '/dispatch', key: 'nav.dispatch', icon: Send },
+  { path: '/schedules', key: 'nav.schedules', icon: CalendarClock },
   { path: '/jobs', key: 'nav.jobs', icon: History },
   { path: '/updates', key: 'nav.updates', icon: Download },
   { path: '/audit', key: 'nav.audit', icon: ClipboardList },

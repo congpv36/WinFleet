@@ -28,12 +28,14 @@ export function loadConfig(file, env = process.env) {
     masterUrl,
     dataDir,
     playwinExe: typeof raw.playwinExe === 'string' && raw.playwinExe.trim() ? expandEnv(raw.playwinExe.trim(), env) : undefined,
+    runningwin2Exe: typeof raw.runningwin2Exe === 'string' && raw.runningwin2Exe.trim() ? expandEnv(raw.runningwin2Exe.trim(), env) : undefined,
     browserChannel: typeof raw.browserChannel === 'string' && raw.browserChannel.trim() ? raw.browserChannel.trim() : undefined,
   };
 }
 
 export function applyMachineConfig(cfg, env = process.env) {
   if (cfg.playwinExe && !env.OPSHUB_PLAYWIN_EXE) env.OPSHUB_PLAYWIN_EXE = cfg.playwinExe;
+  if (cfg.runningwin2Exe && !env.OPSHUB_RUNNINGWIN2_EXE) env.OPSHUB_RUNNINGWIN2_EXE = cfg.runningwin2Exe;
   if (cfg.browserChannel && !env.OPSHUB_BROWSER_CHANNEL) env.OPSHUB_BROWSER_CHANNEL = cfg.browserChannel;
 }
 

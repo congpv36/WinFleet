@@ -22,6 +22,7 @@ import {
   validateParams,
 } from '@opshub/shared';
 import { openDb } from './db.js';
+import { DEFAULT_GRACE_MIN, MAX_GRACE_MIN, createSecretBox, masterClock, nextRun, validateRule } from './schedules.js';
 
 const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web', 'dist');
 const MIME = {
@@ -40,6 +41,7 @@ const MAX_BODY = 100 * 1024;
 const MAX_RELEASE = 64 * 1024 * 1024;
 const UPDATE_FORMAT = 'opshub-agent-update';
 const MAX_NOTE = 500;
+const MAX_SCHEDULES = 200;
 const cleanNote = (s) =>
   String(s ?? '')
     .replace(/\r\n?/g, '\n')
@@ -134,6 +136,7 @@ export function createMaster(opts = {}) {
     dataDir: './data',
     heartbeatMs: 30_000,
     sweepMs: 10_000,
+    scheduleTickMs: 1000,
     offlineAlertMs: 30 * 60_000,
     defaultJobTtlSec: 300,
     webDir: WEB_DIR,
@@ -208,17 +211,38 @@ export function createMaster(opts = {}) {
       `INSERT INTO jobs(id, agent_id, type, params, status, created_at, created_by, expires_at, batch_id)
        VALUES(?, ?, ?, ?, 'queued', ?, ?, ?, ?)`,
     ),
-    jobGet: db.prepare('SELECT j.*, b.name AS batch_name FROM jobs j LEFT JOIN batches b ON b.id = j.batch_id WHERE j.id = ?'),
+    jobGet: db.prepare('SELECT j.*, b.name AS batch_name, b.schedule_id FROM jobs j LEFT JOIN batches b ON b.id = j.batch_id WHERE j.id = ?'),
     jobRecent: db.prepare(
-      'SELECT j.*, b.name AS batch_name FROM jobs j LEFT JOIN batches b ON b.id = j.batch_id ORDER BY j.created_at DESC, j.rowid DESC LIMIT ?',
+      'SELECT j.*, b.name AS batch_name, b.schedule_id FROM jobs j LEFT JOIN batches b ON b.id = j.batch_id ORDER BY j.created_at DESC, j.rowid DESC LIMIT ?',
     ),
     jobActiveByAgent: db.prepare(
       `SELECT agent_id, COUNT(*) AS n FROM jobs WHERE status IN ('queued', 'sent', 'running') AND expires_at > ?
        GROUP BY agent_id`,
     ),
     jobClearFinished: db.prepare("DELETE FROM jobs WHERE status IN ('ok', 'fail', 'needs_human', 'expired')"),
-    batchInsert: db.prepare('INSERT INTO batches(id, name, workflow_id, agent_id, created_at) VALUES(?, ?, ?, ?, ?)'),
+    batchInsert: db.prepare('INSERT INTO batches(id, name, workflow_id, agent_id, created_at, schedule_id) VALUES(?, ?, ?, ?, ?, ?)'),
     batchClearEmpty: db.prepare('DELETE FROM batches WHERE id NOT IN (SELECT batch_id FROM jobs WHERE batch_id IS NOT NULL)'),
+    schList: db.prepare('SELECT * FROM schedules ORDER BY next_run_at IS NULL, next_run_at, created_at DESC'),
+    schGet: db.prepare('SELECT * FROM schedules WHERE id = ?'),
+    schCount: db.prepare('SELECT COUNT(*) AS n FROM schedules'),
+    schDue: db.prepare('SELECT * FROM schedules WHERE enabled = 1 AND next_run_at <= ? ORDER BY next_run_at, created_at'),
+    schUpcoming: db.prepare('SELECT * FROM schedules WHERE enabled = 1 AND next_run_at > ?'),
+    schSetNext: db.prepare('UPDATE schedules SET next_run_at = ? WHERE id = ?'),
+    schByAgent: db.prepare('SELECT * FROM schedules WHERE agent_id = ? AND enabled = 1'),
+    schInsert: db.prepare(
+      `INSERT INTO schedules(id, name, agent_id, steps, secrets, rule, grace_min, next_run_at, created_at, updated_at)
+       VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ),
+    schUpdate: db.prepare(
+      `UPDATE schedules SET name = ?, agent_id = ?, steps = ?, secrets = ?, rule = ?, grace_min = ?, enabled = ?, pause_reason = ?,
+       next_run_at = ?, updated_at = ? WHERE id = ?`,
+    ),
+    schSetEnabled: db.prepare('UPDATE schedules SET enabled = ?, pause_reason = ?, next_run_at = ?, updated_at = ? WHERE id = ?'),
+    schAdvance: db.prepare(
+      'UPDATE schedules SET enabled = ?, next_run_at = ?, last_due_at = ?, last_state = ?, last_reason = ?, last_batch_id = ? WHERE id = ?',
+    ),
+    schDelete: db.prepare('DELETE FROM schedules WHERE id = ?'),
+    batchStatus: db.prepare('SELECT status, COUNT(*) AS n FROM jobs WHERE batch_id = ? GROUP BY status'),
     wfList: db.prepare('SELECT * FROM workflows ORDER BY name'),
     wfGet: db.prepare('SELECT * FROM workflows WHERE id = ?'),
     wfByName: db.prepare('SELECT * FROM workflows WHERE name = ?'),
@@ -259,6 +283,7 @@ export function createMaster(opts = {}) {
   const conns = new Map();
 
   const jobSecrets = new Map();
+  const secretBox = createSecretBox(cfg.dataDir);
   const LOST_SECRET = 'Master đã khởi động lại nên không còn mật khẩu của job này; hãy giao lại job';
 
   function jobPayload(row) {
@@ -635,16 +660,202 @@ export function createMaster(opts = {}) {
     });
   }
 
-  function createJob(agent, type, params, { ttlSec = cfg.defaultJobTtlSec, batchId = null } = {}) {
+  function insertJob(agent, type, params, { ttlSec = cfg.defaultJobTtlSec, batchId = null, actor = 'admin' } = {}) {
     const id = crypto.randomUUID();
     const now = Date.now();
     const { publicParams, secrets } = splitSecretParams(type, params);
     if (Object.keys(secrets).length) jobSecrets.set(id, secrets);
-    st.jobInsert.run(id, agent.id, type, JSON.stringify(publicParams), now, 'admin', now + ttlSec * 1000, batchId);
-    audit('admin', 'job.create', { jobId: id, agentId: agent.id, type, batchId });
-    const conn = conns.get(agent.id);
-    if (conn) sendJob(conn, st.jobGet.get(id));
+    st.jobInsert.run(id, agent.id, type, JSON.stringify(publicParams), now, actor, now + ttlSec * 1000, batchId);
+    audit(actor, 'job.create', { jobId: id, agentId: agent.id, type, batchId });
     return id;
+  }
+
+  function sendNewJob(agentId, id) {
+    const conn = conns.get(agentId);
+    if (conn) sendJob(conn, st.jobGet.get(id));
+  }
+
+  function createJob(agent, type, params, options) {
+    const id = insertJob(agent, type, params, options);
+    sendNewJob(agent.id, id);
+    return id;
+  }
+
+  function transaction(fn) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const r = fn();
+      db.exec('COMMIT');
+      return r;
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
+  function requireAgent(agentId) {
+    const agent = typeof agentId === 'string' ? st.agentGet.get(agentId) : null;
+    if (!agent) throw new HttpError(404, 'agent_not_found', 'Không tìm thấy agent');
+    if (agent.revoked) throw new HttpError(409, 'agent_revoked', 'Agent đã bị thu hồi');
+    return agent;
+  }
+
+  function capabilityError(agent, steps) {
+    const caps = JSON.parse(agent.capabilities);
+    const missing = [...new Set(steps.map((x) => x.type).filter((t) => !caps.includes(t)))];
+    return missing.length ? new HttpError(409, 'unsupported_by_agent', `Agent chưa hỗ trợ: ${missing.map((t) => TASK_CATALOG[t]?.title ?? t).join(', ')}`) : null;
+  }
+
+  function readyError(agent, steps) {
+    if (!conns.has(agent.id)) return new HttpError(409, 'agent_offline', 'Agent đang offline');
+    if (activeJobsMap().get(agent.id)) return new HttpError(409, 'agent_busy', 'Agent đang bận, chờ xong việc hiện tại');
+    if (UPDATE_BUSY_STATES.includes(agent.update_state)) return new HttpError(409, 'agent_updating', 'Agent đang cập nhật phiên bản mới');
+    return capabilityError(agent, steps);
+  }
+
+  function createBatch(agent, name, steps, { workflowId = null, scheduleId = null, actor = 'admin', withInsert } = {}) {
+    const batchId = crypto.randomUUID();
+    const jobIds = transaction(() => {
+      st.batchInsert.run(batchId, name, workflowId, agent.id, Date.now(), scheduleId);
+      audit(actor, 'batch.create', { batchId, agentId: agent.id, name, steps: steps.map((x) => x.type) });
+      withInsert?.(batchId);
+      return steps.map((x) => insertJob(agent, x.type, x.params, { batchId, actor }));
+    });
+    for (const id of jobIds) sendNewJob(agent.id, id);
+    return { batchId, jobIds };
+  }
+
+  function scheduleView(row, now = Date.now()) {
+    const steps = JSON.parse(row.steps);
+    const agent = st.agentGet.get(row.agent_id);
+    const waiting = !!row.enabled && row.next_run_at !== null && row.next_run_at <= now;
+    return {
+      id: row.id,
+      name: row.name,
+      agentId: row.agent_id,
+      steps,
+      rule: JSON.parse(row.rule),
+      graceMin: row.grace_min,
+      enabled: !!row.enabled,
+      pauseReason: row.pause_reason,
+      nextRunAt: row.next_run_at,
+      waitingFor: waiting ? (readyError(agent, steps)?.code ?? null) : null,
+      waiting,
+      last: row.last_state
+        ? {
+            dueAt: row.last_due_at,
+            state: row.last_state,
+            reason: row.last_reason,
+            batchId: row.last_batch_id,
+            jobs: row.last_batch_id ? Object.fromEntries(st.batchStatus.all(row.last_batch_id).map((r) => [r.status, r.n])) : {},
+          }
+        : null,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  function readScheduleSteps(steps, old) {
+    let oldSteps = [];
+    let oldSecrets = [];
+    if (old && Array.isArray(steps) && steps.some((x) => Number.isInteger(x?.secretFrom))) {
+      oldSteps = JSON.parse(old.steps);
+      try {
+        oldSecrets = old.secrets ? secretBox.open(old.id, old.secrets) : [];
+      } catch {
+        throw new HttpError(409, 'schedule_secret_lost', 'Không đọc được mật khẩu đã lưu, hãy nhập lại mật khẩu');
+      }
+    }
+    const filled = Array.isArray(steps)
+      ? steps.map((x) => {
+          const from = Number.isInteger(x?.secretFrom) ? oldSteps[x.secretFrom] : null;
+          const same = from && from.type === x.type && from.params.username === String(x.params?.username ?? '').trim();
+          return same ? { type: x.type, params: { ...oldSecrets[x.secretFrom], ...x.params } } : x;
+        })
+      : steps;
+    const full = validateSteps(filled, { withSecrets: true });
+    const publicSteps = [];
+    const secrets = [];
+    for (const x of full) {
+      const split = splitSecretParams(x.type, x.params);
+      for (const n of Object.keys(split.secrets)) delete split.publicParams[n];
+      publicSteps.push({ type: x.type, params: split.publicParams });
+      secrets.push(split.secrets);
+    }
+    return { publicSteps, secrets: secrets.some((s) => Object.keys(s).length) ? secrets : null };
+  }
+
+  function scheduleSteps(row) {
+    const secrets = row.secrets ? secretBox.open(row.id, row.secrets) : [];
+    return JSON.parse(row.steps).map((x, i) => ({ type: x.type, params: { ...x.params, ...secrets[i] } }));
+  }
+
+  function autoPause(row, reason) {
+    st.schSetEnabled.run(0, reason, null, Date.now(), row.id);
+    audit('master', 'schedule.auto_pause', { scheduleId: row.id, name: row.name, agentId: row.agent_id, reason });
+    log(`Lịch "${row.name}" tự tạm dừng: ${reason}`);
+  }
+
+  function runSchedule(row, { dueAt, manual = false }) {
+    const agent = requireAgent(row.agent_id);
+    const blocked = readyError(agent, JSON.parse(row.steps));
+    if (blocked) throw blocked;
+    let steps;
+    try {
+      steps = scheduleSteps(row);
+    } catch {
+      autoPause(row, 'secret_unreadable');
+      throw new HttpError(409, 'schedule_secret_lost', 'Không đọc được mật khẩu đã lưu, hãy sửa lịch và nhập lại mật khẩu');
+    }
+    const next = manual ? row.next_run_at : nextRun(JSON.parse(row.rule), Date.now());
+    const enabled = manual ? row.enabled : next === null ? 0 : 1;
+    return createBatch(agent, row.name, steps, {
+      scheduleId: row.id,
+      actor: manual ? 'admin' : 'schedule',
+      withInsert: (batchId) => st.schAdvance.run(enabled, next, dueAt, 'sent', null, batchId, row.id),
+    });
+  }
+
+  function handleDue(row, now) {
+    const agent = st.agentGet.get(row.agent_id);
+    if (agent.revoked) return autoPause(row, 'agent_revoked');
+    const graceMs = row.grace_min * 60_000;
+    const blocked = readyError(agent, JSON.parse(row.steps));
+    if (now - row.next_run_at > graceMs) {
+      const next = nextRun(JSON.parse(row.rule), Math.max(row.next_run_at, now - graceMs - 1));
+      const reason = startedAt > row.next_run_at + graceMs ? 'master_off' : (blocked?.code ?? 'master_off');
+      st.schAdvance.run(next === null ? 0 : 1, next, row.next_run_at, 'missed', reason, null, row.id);
+      audit('master', 'schedule.missed', { scheduleId: row.id, name: row.name, agentId: row.agent_id, at: row.next_run_at, reason });
+      log(`Lịch "${row.name}" bị lỡ (${reason})`);
+      return;
+    }
+    if (blocked) return;
+    runSchedule(row, { dueAt: row.next_run_at });
+    log(`Lịch "${row.name}" đã giao việc cho ${agent.name}`);
+  }
+
+  function realignSchedules() {
+    const now = Date.now();
+    for (const row of st.schUpcoming.all(now)) {
+      const next = nextRun(JSON.parse(row.rule), now);
+      if (next === row.next_run_at) continue;
+      if (next === null) {
+        st.schAdvance.run(0, null, row.next_run_at, 'missed', 'clock_changed', null, row.id);
+        audit('master', 'schedule.missed', { scheduleId: row.id, name: row.name, agentId: row.agent_id, reason: 'clock_changed' });
+      } else st.schSetNext.run(next, row.id);
+      log(`Lịch "${row.name}" tính lại theo giờ máy Master`);
+    }
+  }
+
+  function tickSchedules() {
+    const now = Date.now();
+    for (const row of st.schDue.all(now)) {
+      try {
+        handleDue(row, now);
+      } catch (e) {
+        log(`Lịch "${row.name}" lỗi: ${e?.message ?? e}`);
+      }
+    }
   }
 
   const jobView = (row) => ({
@@ -662,6 +873,7 @@ export function createMaster(opts = {}) {
     finishedAt: row.finished_at,
     batchId: row.batch_id ?? null,
     batchName: row.batch_name ?? null,
+    scheduleId: row.schedule_id ?? null,
   });
 
   async function handleApi(req, res, url) {
@@ -758,12 +970,14 @@ export function createMaster(opts = {}) {
     if (method === 'GET' && pathname === '/api/state') {
       return sendJson(res, 200, {
         serverTime: Date.now(),
+        clock: masterClock(),
         agents: (() => {
           const active = activeJobsMap();
           return st.agentList.all().map((r) => agentView(r, active));
         })(),
         jobs: st.jobRecent.all(100).map(jobView),
         workflows: st.wfList.all().map(workflowView),
+        schedules: st.schList.all().map((r) => scheduleView(r)),
         releases: st.relList.all().map(releaseView),
         releaseKeep,
         tasks: Object.fromEntries(
@@ -790,25 +1004,72 @@ export function createMaster(opts = {}) {
 
     if (method === 'POST' && pathname === '/api/batches') {
       const body = await readJson(req);
-      const agent = typeof body.agentId === 'string' ? st.agentGet.get(body.agentId) : null;
-      if (!agent) throw new HttpError(404, 'agent_not_found', 'Không tìm thấy agent');
-      if (agent.revoked) throw new HttpError(409, 'agent_revoked', 'Agent đã bị thu hồi');
-      if (!conns.has(agent.id)) throw new HttpError(409, 'agent_offline', 'Agent đang offline');
-      if (activeJobsMap().get(agent.id)) throw new HttpError(409, 'agent_busy', 'Agent đang bận, chờ xong việc hiện tại');
-      if (UPDATE_BUSY_STATES.includes(agent.update_state)) throw new HttpError(409, 'agent_updating', 'Agent đang cập nhật phiên bản mới');
+      const agent = requireAgent(body.agentId);
+      const notReady = readyError(agent, []);
+      if (notReady) throw notReady;
       const steps = validateSteps(body.steps, { withSecrets: true });
-      const caps = JSON.parse(agent.capabilities);
-      const missing = [...new Set(steps.map((x) => x.type).filter((t) => !caps.includes(t)))];
-      if (missing.length) {
-        throw new HttpError(409, 'unsupported_by_agent', `Agent chưa hỗ trợ: ${missing.map((t) => TASK_CATALOG[t].title).join(', ')}`);
-      }
+      const missing = capabilityError(agent, steps);
+      if (missing) throw missing;
       const wf = typeof body.workflowId === 'string' ? st.wfGet.get(body.workflowId) : null;
-      const batchId = crypto.randomUUID();
       const name = cleanText(body.name, 60) || wf?.name || `Đợt ${new Date().toLocaleString('vi-VN')}`;
-      st.batchInsert.run(batchId, name, wf?.id ?? null, agent.id, Date.now());
-      audit('admin', 'batch.create', { batchId, agentId: agent.id, name, steps: steps.map((x) => x.type) });
-      const jobIds = steps.map((x) => createJob(agent, x.type, x.params, { batchId }));
+      const { batchId, jobIds } = createBatch(agent, name, steps, { workflowId: wf?.id ?? null });
       return sendJson(res, 201, { batchId, name, jobs: jobIds.map((id) => jobView(st.jobGet.get(id))) });
+    }
+
+    const schMatch = pathname.match(/^\/api\/schedules\/([0-9a-f-]{36})(?:\/(pause|resume|run))?$/);
+    const schOld = schMatch ? st.schGet.get(schMatch[1]) : null;
+    if (schMatch && !schOld) throw new HttpError(404, 'schedule_not_found', 'Không tìm thấy lịch');
+    if ((method === 'POST' && pathname === '/api/schedules') || (method === 'PUT' && schMatch && !schMatch[2])) {
+      const body = await readJson(req);
+      const now = Date.now();
+      if (!schOld && st.schCount.get().n >= MAX_SCHEDULES) throw new HttpError(409, 'too_many_schedules', `Tối đa ${MAX_SCHEDULES} lịch`);
+      const name = cleanText(body.name, 60);
+      if (!name) throw new HttpError(400, 'invalid_schedule_name', 'Tên lịch cần 1-60 ký tự');
+      const agent = requireAgent(body.agentId);
+      const { publicSteps, secrets } = readScheduleSteps(body.steps, schOld);
+      const missing = capabilityError(agent, publicSteps);
+      if (missing) throw missing;
+      const v = validateRule(body.rule);
+      if (!v.ok) throw new HttpError(400, 'invalid_schedule', v.error);
+      const graceMin = body.graceMin ?? DEFAULT_GRACE_MIN;
+      if (!Number.isInteger(graceMin) || graceMin < 1 || graceMin > MAX_GRACE_MIN) {
+        throw new HttpError(400, 'invalid_grace', `Thời gian chờ phải từ 1 đến ${MAX_GRACE_MIN} phút`);
+      }
+      const next = nextRun(v.rule, now);
+      if (next === null) throw new HttpError(400, 'schedule_past', 'Thời điểm chạy đã qua, chọn thời điểm khác');
+      const id = schOld?.id ?? crypto.randomUUID();
+      const sealed = secrets ? secretBox.seal(id, secrets) : null;
+      const data = [name, agent.id, JSON.stringify(publicSteps), sealed, JSON.stringify(v.rule), graceMin];
+      if (schOld) {
+        const paused = schOld.pause_reason === 'user';
+        st.schUpdate.run(...data, paused ? 0 : 1, paused ? 'user' : null, paused ? null : next, now, id);
+      } else st.schInsert.run(id, ...data, next, now, now);
+      audit('admin', schOld ? 'schedule.update' : 'schedule.create', { scheduleId: id, name, agentId: agent.id, steps: publicSteps.map((x) => x.type) });
+      return sendJson(res, schOld ? 200 : 201, scheduleView(st.schGet.get(id)));
+    }
+    if (method === 'DELETE' && schMatch && !schMatch[2]) {
+      st.schDelete.run(schOld.id);
+      audit('admin', 'schedule.delete', { scheduleId: schOld.id, name: schOld.name });
+      return sendJson(res, 200, { ok: true });
+    }
+    if (method === 'POST' && schMatch?.[2]) {
+      const act = schMatch[2];
+      if (act === 'run') {
+        const { batchId, jobIds } = runSchedule(schOld, { dueAt: Date.now(), manual: true });
+        audit('admin', 'schedule.run', { scheduleId: schOld.id, name: schOld.name, batchId });
+        return sendJson(res, 201, { batchId, name: schOld.name, jobs: jobIds.map((id) => jobView(st.jobGet.get(id))) });
+      }
+      if (act === 'pause') {
+        if (!schOld.enabled) throw new HttpError(409, 'schedule_not_active', 'Lịch không còn hoạt động');
+        st.schSetEnabled.run(0, 'user', null, Date.now(), schOld.id);
+      } else {
+        requireAgent(schOld.agent_id);
+        const next = nextRun(JSON.parse(schOld.rule), Date.now());
+        if (next === null) throw new HttpError(400, 'schedule_past', 'Thời điểm chạy đã qua, chọn thời điểm khác');
+        if (!schOld.enabled) st.schSetEnabled.run(1, null, next, Date.now(), schOld.id);
+      }
+      audit('admin', `schedule.${act}`, { scheduleId: schOld.id, name: schOld.name });
+      return sendJson(res, 200, scheduleView(st.schGet.get(schOld.id)));
     }
 
     if (method === 'POST' && pathname === '/api/jobs/clear') {
@@ -863,6 +1124,7 @@ export function createMaster(opts = {}) {
       st.agentRevoke.run(agent.id);
       conns.get(agent.id)?.ws.close(CLOSE.REVOKED, 'revoked');
       audit('admin', 'agent.revoke', { agentId: agent.id });
+      for (const row of st.schByAgent.all(agent.id)) autoPause(row, 'agent_revoked');
       return sendJson(res, 200, { ok: true });
     }
 
@@ -1021,6 +1283,7 @@ export function createMaster(opts = {}) {
   });
 
   let sweeper = null;
+  let scheduler = null;
   function sweep() {
     const now = Date.now();
     const r = st.jobExpire.run(now, now);
@@ -1050,6 +1313,9 @@ export function createMaster(opts = {}) {
         server.listen(cfg.port, cfg.host, () => {
           sweeper = setInterval(sweep, cfg.sweepMs);
           sweeper.unref?.();
+          realignSchedules();
+          scheduler = setInterval(tickSchedules, cfg.scheduleTickMs);
+          scheduler.unref?.();
           log(`Master chạy tại http://${cfg.host}:${server.address().port}`);
           resolve();
         });
@@ -1057,6 +1323,7 @@ export function createMaster(opts = {}) {
     },
     async stop() {
       clearInterval(sweeper);
+      clearInterval(scheduler);
       for (const [, c] of conns) c.ws.terminate();
       await new Promise((r) => wss.close(r));
       server.closeAllConnections?.();

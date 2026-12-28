@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { History, RotateCcw, Search } from 'lucide-react';
+import { CalendarClock, History, RotateCcw, Search } from 'lucide-react';
 import { api } from '../api.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { JobStatusBadge } from '../components/status.jsx';
@@ -165,7 +165,12 @@ export function JobsPage({ state, route, navigate, openJob, refresh }) {
                     <td className="px-4 py-3 whitespace-nowrap text-slate-600 tabular-nums dark:text-slate-400">{fmt.time(j.createdAt)}</td>
                     <td className="px-4 py-3 font-medium text-slate-900 dark:text-slate-100">{title(j)}</td>
                     <td className="px-4 py-3 whitespace-nowrap text-slate-700 dark:text-slate-300">{names.get(j.agentId) ?? j.agentId.slice(0, 8)}</td>
-                    <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{j.batchName ?? '—'}</td>
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1.5">
+                        {j.scheduleId && <CalendarClock className="size-3.5 shrink-0 text-indigo-500" role="img" aria-label={t('schedule.fromSchedule')} />}
+                        {j.batchName ?? '—'}
+                      </span>
+                    </td>
                     <td className="px-4 py-3">
                       <JobStatusBadge status={j.status} />
                     </td>

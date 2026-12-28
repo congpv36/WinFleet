@@ -139,7 +139,7 @@ test("mọi khóa t('...') trong nguồn giao diện đều có trong từ đi�
       else if (/\.jsx?$/.test(e.name) && !p.includes(`${path.sep}i18n${path.sep}`)) {
         const src = fs.readFileSync(p, 'utf8');
         for (const m of src.matchAll(/\bt\(\s*['"]([a-zA-Z]+\.[a-zA-Z_]+)['"]/g)) used.add(m[1]);
-        for (const m of src.matchAll(/['"]((?:common|nav|sidebar|banner|login|jobStatus|agentStatus|time|result|overview|agents|enroll|dispatch|jobs|detail|audit|settings)\.[a-zA-Z_]+)['"]/g)) used.add(m[1]);
+        for (const m of src.matchAll(/['"]((?:common|nav|sidebar|banner|login|jobStatus|agentStatus|time|result|overview|agents|enroll|dispatch|schedule|jobs|detail|audit|settings)\.[a-zA-Z_]+)['"]/g)) used.add(m[1]);
       }
     }
   };

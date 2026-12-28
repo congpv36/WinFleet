@@ -8,6 +8,7 @@ export function openDb(dir) {
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
+    PRAGMA secure_delete = ON;
 
     CREATE TABLE IF NOT EXISTS meta (
       key TEXT PRIMARY KEY,
@@ -89,11 +90,33 @@ export function openDb(dir) {
       created_at INTEGER NOT NULL,
       note TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS schedules (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      agent_id TEXT NOT NULL REFERENCES agents(id),
+      steps TEXT NOT NULL,
+      secrets TEXT,
+      rule TEXT NOT NULL,
+      grace_min INTEGER NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      pause_reason TEXT,
+      next_run_at INTEGER,
+      last_due_at INTEGER,
+      last_state TEXT,
+      last_reason TEXT,
+      last_batch_id TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS schedules_due ON schedules(enabled, next_run_at);
   `);
 
   const jobCols = db.prepare('PRAGMA table_info(jobs)').all().map((c) => c.name);
   if (!jobCols.includes('batch_id')) db.exec('ALTER TABLE jobs ADD COLUMN batch_id TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS jobs_batch ON jobs(batch_id)');
+  const batchCols = db.prepare('PRAGMA table_info(batches)').all().map((c) => c.name);
+  if (!batchCols.includes('schedule_id')) db.exec('ALTER TABLE batches ADD COLUMN schedule_id TEXT');
   const agentCols = db.prepare('PRAGMA table_info(agents)').all().map((c) => c.name);
   for (const [col, type] of [['target_version', 'TEXT'], ['update_state', 'TEXT'], ['update_error', 'TEXT'], ['update_at', 'INTEGER'], ['apps', 'TEXT'], ['health', 'TEXT'], ['last_crash', 'TEXT'], ['offline_alert', 'INTEGER']]) {
     if (!agentCols.includes(col)) db.exec(`ALTER TABLE agents ADD COLUMN ${col} ${type}`);

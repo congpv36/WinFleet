@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, FileStack, Layers, Plus, Save, Send, Server, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarClock, Check, FileStack, Layers, Plus, Save, Send, Server, Trash2, X } from 'lucide-react';
 import { api } from '../api.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { Button, Card, Checkbox, ConfirmDialog, EmptyState, Field, Input, PasswordInput, Select, SkeletonRows, useToast } from '../components/ui/index.js';
@@ -8,15 +8,19 @@ import { cx } from '../lib/cx.js';
 import { agentStatus } from '../lib/labels.js';
 import { browserMissing, playwinMissing } from '../components/apps.jsx';
 import { agentIssues } from '../components/health.jsx';
-import { forgetLogin, hasAnySavedLogin, isLoginTask, makeStep, saveLogin, stepParams } from '../lib/tasks.js';
+import { ScheduleFields } from '../components/ScheduleFields.jsx';
+import { emptyWhen, ruleOf, wallClock, whenErrors, whenOf, zoneLabel } from '../lib/schedule.js';
+import { forgetLogin, hasAnySavedLogin, isLoginTask, keepsSecret, makeStep, saveLogin, stepParams, storedStep } from '../lib/tasks.js';
 
-export const emptyDraft = () => ({ workflowId: '', name: '', steps: [], agentId: '', saveCreds: hasAnySavedLogin() });
+export const emptyDraft = () => ({ workflowId: '', name: '', steps: [], agentId: '', saveCreds: hasAnySavedLogin(), mode: 'now', scheduleId: '', when: emptyWhen() });
+
+export const scheduleDraft = (s) => ({ ...emptyDraft(), name: s.name, steps: s.steps.map(storedStep), agentId: s.agentId, mode: 'schedule', scheduleId: s.id, when: whenOf(s) });
 
 function stepErrors(step) {
   if (!isLoginTask(step.type)) return null;
   const e = {};
   if (!step.username.trim()) e.username = 'dispatch.needUser';
-  if (!step.password) e.password = 'dispatch.needPass';
+  if (!step.password && !keepsSecret(step)) e.password = 'dispatch.needPass';
   return Object.keys(e).length ? e : null;
 }
 
@@ -46,7 +50,7 @@ function StepCard({ index, total, step, types, errors, onChange, onMove, onRemov
               </Field>
               <Field label={t('dispatch.password')} error={errors?.password && t(errors.password)}>
                 {(id, invalid) => (
-                  <PasswordInput id={id} invalid={invalid} value={step.password} maxLength={200} onChange={(e) => onChange({ ...step, password: e.target.value })} />
+                  <PasswordInput id={id} invalid={invalid} value={step.password} maxLength={200} placeholder={keepsSecret(step) ? t('schedule.keepPass') : undefined} onChange={(e) => onChange({ ...step, password: e.target.value })} />
                 )}
               </Field>
             </div>
@@ -62,7 +66,7 @@ function StepCard({ index, total, step, types, errors, onChange, onMove, onRemov
   );
 }
 
-function AgentPicker({ agents, tasks, need, value, onChange }) {
+function AgentPicker({ agents, tasks, need, value, onChange, anyState }) {
   const { t, taskTitle } = useI18n();
   const list = agents.filter((a) => !a.revoked);
   if (!list.length) return <EmptyState icon={Server} title={t('dispatch.noAgents')} className="py-6" />;
@@ -71,8 +75,8 @@ function AgentPicker({ agents, tasks, need, value, onChange }) {
       {list.map((a) => {
         const st = agentStatus(a, t);
         const missing = need.filter((x) => !a.capabilities.includes(x));
-        const ok = a.idle && missing.length === 0;
-        const reason = !a.online || !a.idle ? st.label : missing.length ? t('dispatch.missingCaps', { list: missing.map((x) => taskTitle(x, tasks[x]?.title)).join(', ') }) : null;
+        const ok = (anyState || a.idle) && missing.length === 0;
+        const reason = !ok && (!a.online || !a.idle) && !missing.length ? st.label : missing.length ? t('dispatch.missingCaps', { list: missing.map((x) => taskTitle(x, tasks[x]?.title)).join(', ') }) : null;
         const selected = value === a.id;
         return (
           <button
@@ -93,9 +97,9 @@ function AgentPicker({ agents, tasks, need, value, onChange }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium text-slate-900 dark:text-slate-100">{a.name}</span>
-              <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{reason ?? t('dispatch.idleOn', { host: a.hostname || '—' })}</span>
+              <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{reason ?? (a.idle ? t('dispatch.idleOn', { host: a.hostname || '—' }) : `${a.hostname || '—'} · ${st.label}`)}</span>
             </span>
-            <span className={cx('size-2 shrink-0 rounded-full', ok ? 'bg-emerald-500' : a.online ? 'bg-amber-500' : 'bg-slate-400')} aria-hidden />
+            <span className={cx('size-2 shrink-0 rounded-full', a.idle && !missing.length ? 'bg-emerald-500' : a.online ? 'bg-amber-500' : 'bg-slate-400')} aria-hidden />
           </button>
         );
       })}
@@ -104,7 +108,7 @@ function AgentPicker({ agents, tasks, need, value, onChange }) {
 }
 
 export function DispatchPage({ state, draft, setDraft, route, navigate, refresh }) {
-  const { t, errMsg } = useI18n();
+  const { t, fmt, errMsg } = useI18n();
   const toast = useToast();
   const [tried, setTried] = useState(false);
   const [sending, setSending] = useState(false);
@@ -123,7 +127,11 @@ export function DispatchPage({ state, draft, setDraft, route, navigate, refresh 
 
   const need = useMemo(() => [...new Set(draft.steps.map((s) => s.type))], [draft.steps]);
   const selectedAgent = agents.find((a) => a.id === draft.agentId);
-  const agentOk = selectedAgent && selectedAgent.idle && need.every((x) => selectedAgent.capabilities.includes(x));
+  const scheduling = draft.mode === 'schedule';
+  const clock = wallClock(state);
+  const when = draft.when.date ? draft.when : { ...draft.when, date: clock.date };
+  const whenErr = scheduling ? whenErrors(when, clock) : null;
+  const agentOk = selectedAgent && !selectedAgent.revoked && (scheduling || selectedAgent.idle) && need.every((x) => selectedAgent.capabilities.includes(x));
   const errors = draft.steps.map(stepErrors);
   const wf = workflows.find((w) => w.id === draft.workflowId);
 
@@ -178,9 +186,28 @@ export function DispatchPage({ state, draft, setDraft, route, navigate, refresh 
     setTried(true);
     if (!draft.steps.length) return toast.error(t('dispatch.needStep'));
     if (errors.some(Boolean)) return toast.error(t('dispatch.missing'), { description: t('dispatch.missingDesc') });
-    if (!agentOk) return toast.error(t('dispatch.pickToast'));
+    if (scheduling && !draft.name.trim()) return toast.error(t('schedule.needName'));
+    if (whenErr) return toast.error(t('dispatch.missing'), { description: t(Object.values(whenErr)[0]) });
+    if (!agentOk) return toast.error(t(scheduling ? 'schedule.pickAgent' : 'dispatch.pickToast'));
     setSending(true);
     try {
+      if (scheduling) {
+        const s = await api(draft.scheduleId ? `/api/schedules/${draft.scheduleId}` : '/api/schedules', {
+          method: draft.scheduleId ? 'PUT' : 'POST',
+          body: {
+            name: draft.name.trim(),
+            agentId: draft.agentId,
+            rule: ruleOf(when),
+            graceMin: Number(when.graceMin),
+            steps: draft.steps.map((x) => ({ type: x.type, params: stepParams(x, true), ...(keepsSecret(x) ? { secretFrom: x.secretFrom } : {}) })),
+          },
+        });
+        toast.success(t('schedule.saved', { name: s.name }), { description: s.nextRunAt ? t('schedule.savedNext', { time: fmt.zoneTime(s.nextRunAt, state.clock?.timeZone) }) : undefined });
+        setDraft(emptyDraft());
+        await refresh();
+        navigate('/schedules');
+        return;
+      }
       const r = await api('/api/batches', {
         method: 'POST',
         body: {
@@ -203,7 +230,7 @@ export function DispatchPage({ state, draft, setDraft, route, navigate, refresh 
       set({ agentId: '' });
       refresh();
     } catch (err) {
-      toast.error(t('dispatch.sendFail'), { description: errMsg(err) });
+      toast.error(t(scheduling ? 'schedule.saveFail' : 'dispatch.sendFail'), { description: errMsg(err) });
       refresh();
     } finally {
       setSending(false);
@@ -304,10 +331,41 @@ export function DispatchPage({ state, draft, setDraft, route, navigate, refresh 
         </div>
 
         <Card className="p-4 lg:sticky lg:top-6">
+          <div className="mb-4 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800" role="radiogroup" aria-label={t('schedule.mode')}>
+            {['now', 'schedule'].map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={draft.mode === m}
+                disabled={!!draft.scheduleId && m === 'now'}
+                onClick={() => set({ mode: m })}
+                className={cx(
+                  'rounded-md px-3 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
+                  draft.mode === m ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-slate-100' : 'text-slate-600 dark:text-slate-400',
+                )}
+              >
+                {t(`schedule.mode_${m}`)}
+              </button>
+            ))}
+          </div>
+          {draft.scheduleId && (
+            <div className="mb-4 flex items-center justify-between gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-800 dark:bg-indigo-500/10 dark:text-indigo-300">
+              <span>{t('schedule.editing')}</span>
+              <Button size="sm" variant="ghost" onClick={() => (setDraft(emptyDraft()), navigate('/schedules'))}>
+                {t('schedule.cancelEdit')}
+              </Button>
+            </div>
+          )}
+          {scheduling && (
+            <div className="mb-4 border-b border-slate-200 pb-4 dark:border-slate-800">
+              <ScheduleFields value={when} errors={tried ? whenErr : null} onChange={(next) => set({ when: next })} clock={clock} zone={zoneLabel(state)} />
+            </div>
+          )}
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t('dispatch.agentTitle')}</h2>
-          <p className="mt-0.5 mb-3 text-xs text-slate-500 dark:text-slate-400">{t('dispatch.agentDesc')}</p>
-          <AgentPicker agents={agents} tasks={tasks} need={need} value={draft.agentId} onChange={(id) => set({ agentId: id })} />
-          {tried && !agentOk && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{t('dispatch.mustPick')}</p>}
+          <p className="mt-0.5 mb-3 text-xs text-slate-500 dark:text-slate-400">{t(scheduling ? 'schedule.agentDesc' : 'dispatch.agentDesc')}</p>
+          <AgentPicker anyState={scheduling} agents={agents} tasks={tasks} need={need} value={draft.agentId} onChange={(id) => set({ agentId: id })} />
+          {tried && !agentOk && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{t(scheduling ? 'schedule.pickAgent' : 'dispatch.mustPick')}</p>}
           {selectedAgent && need.includes('app.playwin.login') && playwinMissing(selectedAgent) && (
             <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300" title={selectedAgent.playwin.error || ''}>
               {t('dispatch.noPlaywin', { name: selectedAgent.name })}
@@ -330,7 +388,7 @@ export function DispatchPage({ state, draft, setDraft, route, navigate, refresh 
           )}
 
           <div className="mt-4 space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
-            <Checkbox label={t('dispatch.saveCreds')} checked={draft.saveCreds} onChange={(e) => set({ saveCreds: e.target.checked })} />
+            {!scheduling && <Checkbox label={t('dispatch.saveCreds')} checked={draft.saveCreds} onChange={(e) => set({ saveCreds: e.target.checked })} />}
             <div className="flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/50 dark:text-slate-400">
               <FileStack className="size-4 shrink-0" aria-hidden />
               <span>
@@ -339,10 +397,10 @@ export function DispatchPage({ state, draft, setDraft, route, navigate, refresh 
                 {selectedAgent && agentOk ? ` → ${selectedAgent.name}` : ''}
               </span>
             </div>
-            <Button type="submit" variant="primary" size="lg" icon={Send} loading={sending} className="w-full" disabled={!draft.steps.length}>
-              {t('dispatch.submit')}
+            <Button type="submit" variant="primary" size="lg" icon={scheduling ? CalendarClock : Send} loading={sending} className="w-full" disabled={!draft.steps.length}>
+              {t(scheduling ? (draft.scheduleId ? 'schedule.saveEdit' : 'schedule.submit') : 'dispatch.submit')}
             </Button>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{t('dispatch.passwordNote')}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t(scheduling ? 'schedule.passwordNote' : 'dispatch.passwordNote')}</p>
           </div>
         </Card>
       </div>

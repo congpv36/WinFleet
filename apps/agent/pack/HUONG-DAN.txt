@@ -39,3 +39,5 @@ Lưu ý
   "browserChannel": "chrome" vào agent.config.json.
   PlayWin: chỉ khi muốn ép dùng một bản cụ thể: mở agent.config.json, thêm dòng
   "playwinExe": "D:\\PlayWin\\PlayWin.exe"   (nhớ dấu phẩy giữa các dòng, \\ thay cho \).
+- RunningWin2: agent tự tìm; ép đường dẫn thì thêm "runningwin2Exe": "D:\\RunningWin2\\AppLauncher.exe".
+  Đóng RunningWin2 trước khi giao việc này, nếu đang mở thì việc trả "cần người".

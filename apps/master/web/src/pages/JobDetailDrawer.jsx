@@ -120,7 +120,7 @@ export function JobDetailDrawer({ jobId, state, onClose }) {
             <KV
               rows={[
                 [t('detail.agent'), agent ? `${agent.name} (${agent.hostname || '—'})` : job.agentId],
-                [t('detail.batch'), job.batchName ?? '—'],
+                [t(job.scheduleId ? 'detail.schedule' : 'detail.batch'), job.batchName ?? '—'],
                 [t('detail.created'), fmt.dateTime(job.createdAt)],
                 [t('detail.started'), fmt.dateTime(job.startedAt)],
                 [t('detail.finished'), fmt.dateTime(job.finishedAt)],
