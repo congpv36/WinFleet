@@ -52,7 +52,7 @@ test('key file: missing, malformed, not a service account, then ready; the priva
   const file = path.join(dataDir, 'google-service-account.json');
   fs.rmSync(file);
   let r = await api('/sources');
-  assert.deepEqual(r.body.account, { email: null, error: 'google_key_missing', keyFile: file });
+  assert.deepEqual(r.body.account, { email: null, error: 'google_key_missing' });
   denied(await post('/sources/inspect', { url: LINK }), 409, 'google_key_missing');
   fs.writeFileSync(file, 'not json');
   denied(await post('/sources/inspect', { url: LINK }), 409, 'google_key_invalid');
@@ -65,6 +65,35 @@ test('key file: missing, malformed, not a service account, then ready; the priva
   assert.equal(r.body.account.email, google.email);
   assert.doesNotMatch(JSON.stringify(r.body), /PRIVATE KEY/);
   assert.equal(google.calls.length, 0);
+});
+
+test('key upload: checked with Google first, saved without extra fields, a bad key never replaces a working one', async () => {
+  const file = path.join(dataDir, 'google-service-account.json');
+  const put = (key) => api('/sources/account', { method: 'PUT', body: { key } });
+  const good = { type: 'service_account', project_id: 'x', client_email: google.email, private_key: google.privateKey, token_uri: 'https://evil.example/token' };
+  fs.rmSync(file);
+  for (const key of [undefined, null, 'text', [], {}, { ...good, type: 'authorized_user' }, { ...good, private_key: 'broken' }]) denied(await put(key), 400, 'google_key_invalid');
+  assert.equal(google.calls.length, 0);
+  assert.equal(fs.existsSync(file), false);
+
+  const saved = await put(good);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.body.email, google.email);
+  assert.doesNotMatch(JSON.stringify(saved.body), /PRIVATE KEY/);
+  assert.deepEqual(google.calls.map((c) => c.url.href), ['https://oauth2.googleapis.com/token']);
+  const before = fs.readFileSync(file, 'utf8');
+  assert.deepEqual(Object.keys(JSON.parse(before)), ['type', 'client_email', 'private_key']);
+  assert.equal((await post('/sources/inspect', { url: LINK })).status, 200);
+
+  google.fail = 'key';
+  denied(await put({ ...good, client_email: 'other@example.iam.gserviceaccount.com' }), 409, 'google_key_rejected');
+  google.fail = 'network';
+  denied(await put(good), 502, 'google_unreachable');
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  assert.deepEqual(fs.readdirSync(dataDir).filter((f) => f.endsWith('.tmp')), []);
+  const audit = JSON.stringify((await api('/audit')).body);
+  assert.match(audit, /source\.key_update/);
+  assert.doesNotMatch(audit, /PRIVATE KEY/);
 });
 
 test('links: only Google Sheets links are accepted and nothing is requested for others', async () => {

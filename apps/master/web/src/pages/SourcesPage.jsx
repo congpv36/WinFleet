@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, FileSpreadsheet, Plus, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ExternalLink, FileSpreadsheet, Plus, RefreshCw, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import { api } from '../api.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Field, Input, Modal, Select, SkeletonRows, useToast } from '../components/ui/index.js';
@@ -15,7 +15,62 @@ function columnName(index) {
   return name;
 }
 
-function AccountCard({ account }) {
+function KeyUpload({ account, onSaved }) {
+  const { t, errMsg } = useI18n();
+  const toast = useToast();
+  const input = useRef(null);
+  const [pending, setPending] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save(key) {
+    setBusy(true);
+    try {
+      await api('/api/sources/account', { method: 'PUT', body: { key } });
+      toast.success(t('sources.keySaved'));
+      onSaved();
+    } catch (e) {
+      toast.error(t('sources.keyFail'), { description: errMsg(e) });
+    }
+    setBusy(false);
+    setPending(null);
+  }
+
+  async function pick(e) {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    let key = null;
+    try {
+      if (file.size <= 50_000) key = JSON.parse(await file.text());
+    } catch {
+      key = null;
+    }
+    if (key?.type !== 'service_account' || typeof key.client_email !== 'string') {
+      toast.error(t('sources.keyFail'), { description: t('errors.google_key_invalid') });
+    } else if (account.email && account.email !== key.client_email) setPending(key);
+    else save(key);
+  }
+
+  return (
+    <>
+      <input ref={input} type="file" accept=".json,application/json" className="hidden" aria-label={t('sources.uploadKey')} onChange={pick} />
+      <Button size="sm" icon={Upload} variant={account.email ? undefined : 'primary'} loading={busy} disabled={busy} onClick={() => input.current.click()}>
+        {t(account.email ? 'sources.replaceKey' : 'sources.uploadKey')}
+      </Button>
+      <ConfirmDialog
+        open={!!pending}
+        loading={busy}
+        title={t('sources.replaceTitle')}
+        message={pending ? t('sources.replaceMsg', { from: account.email, to: pending.client_email }) : ''}
+        confirmLabel={t('sources.replaceKey')}
+        onConfirm={() => save(pending)}
+        onCancel={() => setPending(null)}
+      />
+    </>
+  );
+}
+
+function AccountCard({ account, onSaved }) {
   const { t } = useI18n();
   if (account.email) {
     return (
@@ -24,6 +79,7 @@ function AccountCard({ account }) {
         <div className="flex flex-wrap items-center gap-3 p-5">
           <code className="min-w-0 rounded-lg bg-slate-100 px-3 py-1.5 font-mono text-xs break-all select-all dark:bg-slate-800">{account.email}</code>
           <CopyButton text={account.email} />
+          <KeyUpload account={account} onSaved={onSaved} />
         </div>
       </Card>
     );
@@ -37,8 +93,8 @@ function AccountCard({ account }) {
           <li>{t('sources.step2')}</li>
           <li>{t('sources.step3')}</li>
         </ol>
-        <code className="block rounded-lg bg-slate-100 px-3 py-2 font-mono text-xs break-all select-all dark:bg-slate-800">{account.keyFile}</code>
-        <p>{t('sources.step4')}</p>
+        <KeyUpload account={account} onSaved={onSaved} />
+        <p>{t('sources.keySecret')}</p>
       </div>
     </Card>
   );
@@ -295,7 +351,7 @@ export function SourcesPage() {
         </Card>
       ) : (
         <div className="space-y-6">
-          <AccountCard account={data.account} />
+          <AccountCard account={data.account} onSaved={load} />
           {data.sources.length === 0 ? (
             <Card>
               <EmptyState icon={FileSpreadsheet} title={t('sources.empty')} description={t('sources.emptyDesc')} />

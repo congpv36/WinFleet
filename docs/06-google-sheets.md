@@ -12,10 +12,10 @@ Paste a link, check the connection, pick a tab, preview the raw table, sync by h
 2. In **APIs & Services > Library**, find **Google Sheets API** and click **Enable**.
 3. In **IAM & Admin > Service Accounts**, create a service account. It needs no project role.
 4. Open the account, then **Keys > Add key > Create new key > JSON**. A file is downloaded.
-5. Rename it to `google-service-account.json` and put it in the Master data folder (`data/`). The **Data sources** page shows the exact path.
-6. Click **Reload** on that page, copy the service account email, and share the sheet with it as **Viewer**.
+5. On the **Data sources** page, click **Upload key file** and pick that file.
+6. Copy the service account email, and share the sheet with it as **Viewer**.
 
-No restart is needed. If the customer's organization blocks sharing with outside accounts, this method does not work and file upload is the fallback. If the Google organization blocks service account keys, step 4 fails and its administrator has to allow it.
+The Master checks the key with Google before saving it to `data/google-service-account.json`, so a bad file never replaces a working key. **Replace key** changes it later; if the email changes, every sheet must be shared again. The file can also be copied there by hand. No restart is needed. Upload the key only on the Master machine itself or over HTTPS. If the customer's organization blocks sharing with outside accounts, this method does not work and file upload is the fallback. If the Google organization blocks service account keys, step 4 fails and its administrator has to allow it.
 
 ## How it works
 

@@ -43,12 +43,24 @@ export async function testDatabase(key) {
 
 export const query = (url, sql, params) => withClient(url, async (c) => (await c.query(sql, params)).rows);
 
+const SYSTEM_PROCESS_CONNECTED = '42501';
+
+async function dropDatabase(c, name, attempts = 10) {
+  try {
+    await c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+  } catch (e) {
+    if (e.code !== SYSTEM_PROCESS_CONNECTED || attempts <= 1) throw e;
+    await new Promise((r) => setTimeout(r, 500));
+    await dropDatabase(c, name, attempts - 1);
+  }
+}
+
 process.on('beforeExit', async () => {
   const names = [...created];
   created.clear();
   if (!names.length) return;
   await withClient(ADMIN_URL, async (c) => {
-    for (const n of names) await c.query(`DROP DATABASE IF EXISTS ${n} WITH (FORCE)`);
+    for (const n of names) await dropDatabase(c, n);
   });
 });
 

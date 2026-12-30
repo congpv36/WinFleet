@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { Actor, RequirePermission } from '../../common/auth.js';
 import type { JsonBody } from '../../common/body.js';
 import { SourcesService } from './sources.service.js';
@@ -11,6 +11,12 @@ export class SourcesController {
   @RequirePermission('sources.manage')
   list() {
     return this.sources.list();
+  }
+
+  @Put('account')
+  @RequirePermission('sources.manage')
+  setKey(@Body() body: JsonBody, @Actor() actor: string) {
+    return this.sources.setKey(body, actor);
   }
 
   @Get(':id')

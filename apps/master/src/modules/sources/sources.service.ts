@@ -27,6 +27,13 @@ export class SourcesService {
     return { account, sources };
   }
 
+  async setKey(body: JsonBody, actor: string) {
+    const previous = (await this.google.status()).email;
+    const email = await this.google.saveKey(body.key);
+    await this.audit.write(actor, 'source.key_update', { email, previous });
+    return this.google.status();
+  }
+
   async get(id: string): Promise<DataSourceSheet> {
     const row = isUuid(id) ? await this.ds.manager.createQueryBuilder(DataSourceSheet, 's').addSelect('s.rows').where('s.id = :id', { id }).getOne() : null;
     if (!row) throw notFound();

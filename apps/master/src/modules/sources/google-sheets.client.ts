@@ -29,7 +29,7 @@ interface GoogleErrorBody {
   error?: string | { status?: string; details?: { reason?: string }[] };
 }
 
-const keyInvalid = () => new AppError(409, 'google_key_invalid', 'File khóa Google không đúng, tải lại khóa JSON của tài khoản dịch vụ');
+const keyInvalid = (status = 409) => new AppError(status, 'google_key_invalid', 'File khóa Google không đúng, tải lại khóa JSON của tài khoản dịch vụ');
 const tabNotFound = () => new AppError(404, 'sheet_tab_not_found', 'Không thấy tab đã chọn trong file, có thể tab đã bị xóa');
 const tooLarge = () => new AppError(409, 'sheet_too_large', `Tab quá lớn, tối đa ${MAX_ROWS} dòng và ${MAX_COLUMNS} cột có dữ liệu`);
 
@@ -62,9 +62,20 @@ function trimRows(values: unknown[][]): string[][] {
   return rows;
 }
 
+function parseKey(value: unknown, status = 409): Account {
+  const key = (value ?? {}) as Record<string, unknown>;
+  if (key.type !== 'service_account' || typeof key.client_email !== 'string' || typeof key.private_key !== 'string') throw keyInvalid(status);
+  try {
+    crypto.createPrivateKey(key.private_key);
+  } catch {
+    throw keyInvalid(status);
+  }
+  return { email: key.client_email, privateKey: key.private_key };
+}
+
 @Injectable()
 export class GoogleSheetsClient {
-  readonly keyFile: string;
+  private readonly keyFile: string;
 
   constructor(private readonly config: MasterConfig) {
     this.keyFile = path.join(config.dataDir, KEY_FILE);
@@ -78,39 +89,63 @@ export class GoogleSheetsClient {
       if ((e as { code?: string }).code !== 'ENOENT') throw keyInvalid();
       throw new AppError(409, 'google_key_missing', 'Chưa có file khóa Google trên máy Master');
     }
+    let key: unknown;
     try {
-      const key = JSON.parse(raw) as Record<string, unknown>;
-      if (key.type !== 'service_account' || typeof key.client_email !== 'string' || typeof key.private_key !== 'string') throw keyInvalid();
-      crypto.createPrivateKey(key.private_key);
-      return { email: key.client_email, privateKey: key.private_key };
+      key = JSON.parse(raw);
     } catch {
       throw keyInvalid();
     }
+    return parseKey(key);
   }
 
-  async status(): Promise<{ email: string | null; error: string | null; keyFile: string }> {
+  async saveKey(value: unknown): Promise<string> {
+    const account = parseKey(value, 400);
     try {
-      return { email: (await this.account()).email, error: null, keyFile: this.keyFile };
+      await this.client(account).authorize();
     } catch (e) {
-      return { email: null, error: (e as AppError).code, keyFile: this.keyFile };
+      throw this.explain(e);
+    }
+    const temp = `${this.keyFile}.${crypto.randomUUID()}.tmp`;
+    try {
+      await fs.mkdir(path.dirname(this.keyFile), { recursive: true });
+      await fs.writeFile(temp, JSON.stringify({ type: 'service_account', client_email: account.email, private_key: account.privateKey }, null, 2), { mode: 0o600, flag: 'wx' });
+      await fs.rename(temp, this.keyFile);
+    } finally {
+      await fs.rm(temp, { force: true });
+    }
+    return account.email;
+  }
+
+  async status(): Promise<{ email: string | null; error: string | null }> {
+    try {
+      return { email: (await this.account()).email, error: null };
+    } catch (e) {
+      return { email: null, error: (e as AppError).code };
     }
   }
 
-  private async call<T>(run: (api: sheets_v4.Sheets) => Promise<T>): Promise<T> {
-    const { email, privateKey } = await this.account();
+  private client({ email, privateKey }: Account) {
     const fetchImplementation = this.config.googleFetch;
-    const client = new auth.JWT({
+    return new auth.JWT({
       email,
       key: privateKey,
       scopes: [SCOPE],
       transporterOptions: { timeout: TIMEOUT_MS, ...(fetchImplementation ? { fetchImplementation } : {}) },
     });
+  }
+
+  private explain(e: unknown): AppError {
+    const err = toAppError(e);
+    if (err.code === 'google_unreachable') this.config.log(`Đọc Google Sheet lỗi: ${(e as Error)?.message ?? 'không rõ'}`);
+    return err;
+  }
+
+  private async call<T>(run: (api: sheets_v4.Sheets) => Promise<T>): Promise<T> {
+    const client = this.client(await this.account());
     try {
       return await run(sheets({ version: 'v4', auth: client, timeout: TIMEOUT_MS }));
     } catch (e) {
-      const err = toAppError(e);
-      if (err.code === 'google_unreachable') this.config.log(`Đọc Google Sheet lỗi: ${(e as Error)?.message ?? 'không rõ'}`);
-      throw err;
+      throw this.explain(e);
     }
   }
 

@@ -7,8 +7,10 @@ Thêm mục mới **ở đầu** file sau mỗi phiên: làm gì, kết quả, q
 
 - The customer wants PlayWin settings applied from a planned Google Sheet. Chosen approach: the Master reads the sheet, keeps a copy, a person approves it, then agents apply it. Agents never read the sheet. Work goes step by step; step 1 is the connection only.
 - Added the **Data sources** page, the `sources` module, the `data_sources` table and the approved dependency `@googleapis/sheets`. Setup and behavior in `06-google-sheets.md`. Branch `google-sheet-source`.
-- Checked with a fake Google (tests and headless Edge). The real Google endpoint was only reached with a fake key, which it rejected as expected.
-- **Not verified:** reading a real sheet; needs a service account key from the user.
+- The key file is uploaded or replaced from the same page (user's request).
+- Checked with a fake Google (tests and headless Edge).
+- Verified with real Google: the user created the service account and added and synced a real sheet (3 rows).
+- Test cleanup now retries when a PostgreSQL system process is connected to the test database (one full run failed on this).
 - Open questions for the customer: meaning of `9/1/2025`, `800Đ No bet`, `x` in "Don't Bet when Game Commission", `x 10` in "Credit member", and whether sharing outside the organization is allowed.
 - `npm install -w @opshub/master` crashes in npm 11.21 with the nested workspace; edit `package.json` and run `npm install` at the root instead.
 
