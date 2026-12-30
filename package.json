@@ -21,6 +21,7 @@
     "db:reset": "npm run build:server && node --env-file-if-exists=.env apps/master/dist/reset.js",
     "build:web": "npm run build -w @opshub/master-web",
     "dev:web": "npm run dev -w @opshub/master-web",
+    "dev:server": "npm run dev -w @opshub/master",
     "agent": "node apps/agent/src/index.js",
     "pretest": "npm run build:server && node test/helpers/clean.js",
     "test": "node --test \"test/**/*.test.js\"",

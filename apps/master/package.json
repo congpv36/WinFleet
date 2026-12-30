@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "build": "node scripts/clean.js && tsc -p tsconfig.json"
+    "build": "node scripts/clean.js && tsc -p tsconfig.json",
+    "dev": "node scripts/dev.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.8.0",

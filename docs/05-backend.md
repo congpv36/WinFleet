@@ -43,6 +43,15 @@ modules/
 5. Gửi job cho agent **sau khi** transaction đã commit.
 6. Lỗi trả cho người dùng dùng `AppError(status, mã, câu tiếng Việt)`; mã mới thêm vào `errors` của cả `vi.js` và `en.js`.
 
+## Development mode
+
+`npm run dev:server` runs `apps/master/scripts/dev.js`, which combines two built-in watchers: `tsc --watch` compiles `src/` to `dist/`, and `node --watch` restarts the Master when a loaded file changes. No extra dependency such as `@nestjs/cli` is needed.
+
+- Stop `npm run master` first: both use the same port and the same database lock.
+- On a type error nothing is emitted (`--noEmitOnError`), so the previous build keeps running until the error is fixed.
+- A restart drops agent connections (they reconnect) and any job password held only in memory. Do not use this mode while real jobs are running.
+- It does not build the web UI. Run `npm run dev:web` in a second terminal and open http://localhost:5173.
+
 ## Đăng nhập và phân quyền
 
 - Ba vai trò (`admin`, `operator`, `viewer`), mỗi vai trò là một danh sách quyền ở `common/permissions.ts`. Giao diện nhận danh sách quyền từ `/api/auth/session` và ẩn nút; Master vẫn là nơi quyết định.

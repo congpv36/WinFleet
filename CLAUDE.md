@@ -54,6 +54,7 @@ npm run build:server                          # chỉ build BE (apps/master/dist
 npm run db:reset -- --yes                     # XÓA HẾT dữ liệu Master (phải tắt Master trước)
 npm run build:web                             # chỉ build giao diện (apps/master/web/dist)
 npm run dev:web                               # sửa giao diện có hot reload ở :5173, gọi API qua Master :8080
+npm run dev:server                            # run the backend with auto restart on code changes (stop `npm run master` first)
 OPSHUB_DEV_AUTOLOGIN=1 PORT=8080 npm run master   # chế độ dev: mở trên chính máy Master là tự đăng nhập
 npm run agent -- enroll --master http://localhost:8080 --token <MÃ>   # tên agent đặt trên Master lúc tạo mã
 npm run agent -- run

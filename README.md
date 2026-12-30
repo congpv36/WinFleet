@@ -101,6 +101,7 @@ Master phục vụ thư mục `dist`; đường dẫn trang lạ trả `index.ht
 ```bash
 npm run build:web     # build giao diện (npm run master tự chạy bước này)
 npm run dev:web       # sửa giao diện có hot reload ở http://localhost:5173 (cần Master đang chạy ở cổng 8080)
+npm run dev:server    # run the backend and restart it on code changes (stop `npm run master` first)
 ```
 
 Trang: **Tổng quan** (số liệu, agent, job mới), **Agent** (thêm bằng mã enroll; menu ⋯ có Sao chép mã, Thu hồi), **Giao việc** (soạn đợt, mẫu, chọn agent rảnh),

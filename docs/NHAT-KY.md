@@ -3,6 +3,11 @@
 Thêm mục mới **ở đầu** file sau mỗi phiên: làm gì, kết quả, quyết định mới, việc dở dang.
 
 
+## 2026-12-30: backend auto restart
+
+- Added `npm run dev:server` (`apps/master/scripts/dev.js`), built on `tsc --watch` and `node --watch`; no new dependency. Details in `05-backend.md`, "Development mode".
+- Checked with a temporary database on port 8099: an edit restarts the backend in about 2 seconds, a type error keeps the previous build running, and fixing it recovers.
+
 ## 2026-12-30 (tiếp): đăng nhập và phân quyền
 
 - Người dùng duyệt kế hoạch, bỏ phần xác thực 2 lớp. Bỏ hẳn `ADMIN_TOKEN`; mỗi người một tài khoản, 3 vai trò. Chi tiết ở `05-backend.md` mục "Đăng nhập và phân quyền". Không thêm thư viện. Nhánh `dang-nhap-phan-quyen`.
