@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, Param, Post } from '@nestjs/common';
-import { Actor, Public } from '../../common/auth.js';
+import { Actor, Public, RequirePermission } from '../../common/auth.js';
 import type { JsonBody } from '../../common/body.js';
 import { AgentsService } from './agents.service.js';
 
@@ -14,11 +14,13 @@ export class AgentsController {
   }
 
   @Post('enroll-tokens')
+  @RequirePermission('agents.manage')
   createToken(@Body() body: JsonBody, @Actor() actor: string) {
     return this.agents.createToken(body.name ?? body.label, body.ttlMin, actor);
   }
 
   @Post('agents/:id/revoke')
+  @RequirePermission('agents.manage')
   @HttpCode(200)
   async revoke(@Param('id') id: string, @Actor() actor: string) {
     await this.agents.revoke(id, actor);

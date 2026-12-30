@@ -41,7 +41,7 @@ const children = [];
 const api = async (p, { method = 'GET', body } = {}) => {
   const res = await fetch(base + p, {
     method,
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${ADMIN}` },
+    headers: { 'content-type': 'application/json', cookie: `winfleet_session=${ADMIN}` },
     body: body ? JSON.stringify(body) : undefined,
   });
   return { status: res.status, body: await res.json().catch(() => null) };
@@ -49,7 +49,7 @@ const api = async (p, { method = 'GET', body } = {}) => {
 const upload = async (buf) => {
   const res = await fetch(base + '/api/releases', {
     method: 'POST',
-    headers: { 'content-type': 'application/octet-stream', authorization: `Bearer ${ADMIN}` },
+    headers: { 'content-type': 'application/octet-stream', cookie: `winfleet_session=${ADMIN}` },
     body: buf,
   });
   return { status: res.status, body: await res.json().catch(() => null) };
@@ -241,7 +241,7 @@ test('ghi chú bản phát hành và tự dọn bản cũ: giữ N bản mới n
   const req = async (p, { body, raw, method = raw ? 'POST' : 'GET' } = {}) => {
     const res = await fetch(b + p, {
       method,
-      headers: { 'content-type': raw ? 'application/octet-stream' : 'application/json', authorization: `Bearer ${ADMIN}` },
+      headers: { 'content-type': raw ? 'application/octet-stream' : 'application/json', cookie: `winfleet_session=${ADMIN}` },
       body: raw ?? (body ? JSON.stringify(body) : undefined),
     });
     return { status: res.status, body: await res.json().catch(() => null) };

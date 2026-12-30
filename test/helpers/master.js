@@ -52,7 +52,21 @@ process.on('beforeExit', async () => {
   });
 });
 
-export function createMaster(opts) {
+export const sha256 = (v) => crypto.createHash('sha256').update(v).digest('hex');
+
+export async function seedSession(url, { username, token, role = 'admin', mustChange = false }) {
+  const id = crypto.randomUUID();
+  await withClient(url, async (c) => {
+    await c.query("INSERT INTO users (id, username, role, password_hash, must_change_password, created_at) VALUES ($1, $2, $3, 'x', $4, now()) ON CONFLICT (username) DO NOTHING", [id, username, role, mustChange]);
+    await c.query(
+      "INSERT INTO sessions (token_hash, user_id, created_at, last_seen_at, expires_at) SELECT $1, id, now(), now(), now() + interval '1 day' FROM users WHERE username = $2 ON CONFLICT DO NOTHING",
+      [sha256(token), username],
+    );
+  });
+  return id;
+}
+
+export function createMaster({ adminToken, ...opts }) {
   let running = null;
   let port = opts.port;
   let url;
@@ -64,6 +78,7 @@ export function createMaster(opts) {
       url = opts.databaseUrl ?? (await testDatabase(path.resolve(opts.dataDir)));
       running = await startMaster({ ...opts, databaseUrl: url });
       port = running.port;
+      if (adminToken) await seedSession(url, { username: 'admin', token: adminToken });
     },
     async stop() {
       const m = running;

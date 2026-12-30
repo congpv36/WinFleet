@@ -10,10 +10,12 @@ import { MasterLock } from './database/master-lock.js';
 import { AgentGateway } from './modules/gateway/agent.gateway.js';
 import { SchedulesService } from './modules/schedules/schedules.service.js';
 import { BackgroundService } from './modules/system/background.service.js';
+import { UsersService } from './modules/users/users.service.js';
 import { staticWeb } from './modules/system/static-web.js';
 
 export interface Master {
   readonly port: number;
+  needsSetup(): Promise<boolean>;
   stop(): Promise<void>;
 }
 
@@ -30,6 +32,7 @@ export async function startMaster(options: MasterOptions, onFatal: () => void = 
     app = await NestFactory.create<NestExpressApplication>(AppModule.register(config), { logger: false, bodyParser: false, abortOnError: false });
     app.disable('x-powered-by');
     app.set('etag', false);
+    if (config.trustProxy) app.set('trust proxy', 'loopback');
     app.use(staticWeb(config.webDir, log));
     app.use(apiMiddleware(log));
     await app.init();
@@ -47,6 +50,7 @@ export async function startMaster(options: MasterOptions, onFatal: () => void = 
     const running = app;
     return {
       port,
+      needsSetup: () => running.get(UsersService).isEmpty(),
       async stop() {
         await background.stop();
         await gateway.close();

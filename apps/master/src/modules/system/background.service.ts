@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { MasterConfig } from '../../config/master-config.js';
 import { AgentsService } from '../agents/agents.service.js';
 import { AgentConnections } from '../agents/connections.js';
+import { SessionsService } from '../auth/sessions.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { SchedulesService } from '../schedules/schedules.service.js';
 
@@ -15,6 +16,7 @@ export class BackgroundService {
     private readonly connections: AgentConnections,
     private readonly jobs: JobsService,
     private readonly schedules: SchedulesService,
+    private readonly sessions: SessionsService,
     private readonly config: MasterConfig,
   ) {}
 
@@ -23,6 +25,7 @@ export class BackgroundService {
       this.connections.terminateStale(this.config.heartbeatMs * 3);
       await this.jobs.sweep();
       await this.agents.alertLongOffline();
+      await this.sessions.deleteExpired();
     });
     this.every(this.config.scheduleTickMs, 'kiểm lịch hẹn', () => this.schedules.tick());
   }

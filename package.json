@@ -10,12 +10,14 @@
     "apps/master/web"
   ],
   "engines": {
-    "node": ">=22.13"
+    "node": ">=24.7"
   },
   "scripts": {
     "master": "node --env-file-if-exists=.env apps/master/dist/main.js",
     "premaster": "npm run build:web && npm run build:server",
     "build:server": "npm run build -w @opshub/master",
+    "user:create": "npm run -s build:server && node --env-file-if-exists=.env apps/master/dist/users-cli.js create",
+    "user:reset": "npm run -s build:server && node --env-file-if-exists=.env apps/master/dist/users-cli.js reset",
     "db:reset": "npm run build:server && node --env-file-if-exists=.env apps/master/dist/reset.js",
     "build:web": "npm run build -w @opshub/master-web",
     "dev:web": "npm run dev -w @opshub/master-web",

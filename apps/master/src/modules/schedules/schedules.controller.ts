@@ -1,9 +1,10 @@
 import { Body, Controller, Delete, HttpCode, Param, Post, Put } from '@nestjs/common';
-import { Actor } from '../../common/auth.js';
+import { Actor, RequirePermission } from '../../common/auth.js';
 import type { JsonBody } from '../../common/body.js';
 import { SchedulesService } from './schedules.service.js';
 
 @Controller('api/schedules')
+@RequirePermission('plans.manage')
 export class SchedulesController {
   constructor(private readonly schedules: SchedulesService) {}
 
@@ -24,6 +25,7 @@ export class SchedulesController {
   }
 
   @Post(':id/run')
+  @RequirePermission('jobs.dispatch')
   run(@Param('id') id: string, @Actor() actor: string) {
     return this.schedules.runNow(id, actor);
   }

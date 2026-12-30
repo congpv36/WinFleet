@@ -53,6 +53,9 @@ export class Schedule {
   @Column('uuid', { name: 'last_batch_id', nullable: true })
   lastBatchId!: string | null;
 
+  @TextColumn({ name: 'created_by', nullable: true })
+  createdBy!: string | null;
+
   @TimeColumn({ name: 'created_at' })
   createdAt!: number;
 

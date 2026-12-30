@@ -66,6 +66,7 @@ export class SchedulesService {
         last: r.lastState
           ? { dueAt: r.lastDueAt, state: r.lastState, reason: r.lastReason, batchId: r.lastBatchId, jobs: statuses.get(r.lastBatchId ?? '') ?? {} }
           : null,
+        createdBy: r.createdBy,
         createdAt: r.createdAt,
         updatedAt: r.updatedAt,
       };
@@ -144,7 +145,7 @@ export class SchedulesService {
         const paused = cur.pauseReason === 'user';
         await this.schedules.update(id, { ...data, enabled: !paused, pauseReason: paused ? 'user' : null, nextRunAt: paused ? null : next }, em);
       });
-    } else await this.schedules.insert({ id, ...data, enabled: true, nextRunAt: next, createdAt: now });
+    } else await this.schedules.insert({ id, ...data, enabled: true, nextRunAt: next, createdBy: actor, createdAt: now });
     await this.audit.write(actor, old ? 'schedule.update' : 'schedule.create', { scheduleId: id, name, agentId: agent.id, steps: steps.map((x) => x.type) });
     return this.viewOne(id);
   }

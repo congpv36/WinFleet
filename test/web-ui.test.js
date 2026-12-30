@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createMaster } from './helpers/master.js';
+import { PERMISSIONS } from '../apps/master/dist/common/permissions.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = [];
@@ -67,7 +68,7 @@ test('đường dẫn trang lạ trả index.html; file thiếu và API lạ tr�
   assert.equal(page.status, 200);
   assert.equal(await page.text(), INDEX);
   assert.equal((await fetch(base + '/assets/khong-co.js')).status, 404);
-  const apiRes = await fetch(base + '/api/khong-co', { headers: { authorization: 'Bearer test-admin-token' } });
+  const apiRes = await fetch(base + '/api/khong-co', { headers: { cookie: 'winfleet_session=test-admin-token' } });
   assert.equal(apiRes.status, 404);
   assert.equal((await apiRes.json()).error, 'not_found');
 });
@@ -139,12 +140,12 @@ test("mọi khóa t('...') trong nguồn giao diện đều có trong từ đi�
       else if (/\.jsx?$/.test(e.name) && !p.includes(`${path.sep}i18n${path.sep}`)) {
         const src = fs.readFileSync(p, 'utf8');
         for (const m of src.matchAll(/\bt\(\s*['"]([a-zA-Z]+\.[a-zA-Z_]+)['"]/g)) used.add(m[1]);
-        for (const m of src.matchAll(/['"]((?:common|nav|sidebar|banner|login|jobStatus|agentStatus|time|result|overview|agents|enroll|dispatch|schedule|jobs|detail|audit|settings)\.[a-zA-Z_]+)['"]/g)) used.add(m[1]);
+        for (const m of src.matchAll(/['"]((?:common|nav|sidebar|banner|login|jobStatus|agentStatus|time|result|overview|agents|enroll|dispatch|schedule|jobs|detail|audit|settings|updates|account|users)\.[a-zA-Z_]+)['"]/g)) used.add(m[1]);
       }
     }
   };
   walk(dir);
   assert.ok(used.size > 100, `chỉ thấy ${used.size} khóa`);
-  const missing = [...used].filter((k) => !known.has(k));
+  const missing = [...used].filter((k) => !known.has(k) && !PERMISSIONS.includes(k));
   assert.deepEqual(missing, [], 'khóa thiếu trong từ điển');
 });

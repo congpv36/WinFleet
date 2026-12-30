@@ -1,8 +1,6 @@
-import { randomToken } from '@opshub/shared';
 import { type Master, startMaster } from './master.js';
 
 const env = process.env;
-const adminToken = env.ADMIN_TOKEN || randomToken(18);
 const devAutoLogin = env.OPSHUB_DEV_AUTOLOGIN === '1';
 
 function explain(e: unknown): string {
@@ -17,13 +15,14 @@ let master: Master;
 try {
   master = await startMaster({
     databaseUrl: env.DATABASE_URL ?? '',
-    adminToken,
     port: Number(env.PORT ?? 8080),
     host: env.HOST ?? '0.0.0.0',
     dataDir: env.DATA_DIR ?? './data',
     heartbeatMs: Number(env.HEARTBEAT_MS ?? 30_000),
     releaseKeep: Number(env.RELEASE_KEEP ?? 5),
     devAutoLogin,
+    cookieSecure: env.COOKIE_SECURE === '1',
+    trustProxy: env.TRUST_PROXY === '1',
   });
 } catch (e) {
   console.error(`Không khởi động được Master: ${explain(e)}`);
@@ -31,12 +30,11 @@ try {
 }
 
 if (devAutoLogin) {
-  console.log(`CHẾ ĐỘ DEV: mở http://localhost:${master.port} trên chính máy này sẽ tự đăng nhập (không cần token).`);
+  console.log(`CHẾ ĐỘ DEV: mở http://localhost:${master.port} trên chính máy này sẽ tự đăng nhập bằng tài khoản quản trị đầu tiên.`);
 }
-if (!env.ADMIN_TOKEN) {
-  console.log('\nChưa đặt ADMIN_TOKEN nên đã sinh tạm token cho lần chạy này:');
-  console.log(`  ${adminToken}`);
-  console.log('Đặt ADMIN_TOKEN trong file .env để dùng token cố định.\n');
+if (await master.needsSetup()) {
+  console.log('\nChưa có tài khoản nào. Mở cửa sổ khác trong thư mục này và chạy:');
+  console.log('  npm run user:create -- <tên đăng nhập>\n');
 }
 
 let stopping = false;

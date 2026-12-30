@@ -39,7 +39,7 @@ let base;
 const api = async (p, { method = 'GET', body, auth = true } = {}) => {
   const res = await fetch(base + p, {
     method,
-    headers: { 'content-type': 'application/json', ...(auth ? { authorization: `Bearer ${ADMIN}` } : {}) },
+    headers: { 'content-type': 'application/json', ...(auth ? { cookie: `winfleet_session=${ADMIN}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   return { status: res.status, body: await res.json().catch(() => null) };

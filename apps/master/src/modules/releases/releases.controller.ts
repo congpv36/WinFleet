@@ -2,16 +2,18 @@ import fs from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { Actor, Public } from '../../common/auth.js';
+import { Actor, Public, RequirePermission } from '../../common/auth.js';
 import { type JsonBody, readRaw } from '../../common/body.js';
 import { ReleasesService } from './releases.service.js';
 import { MAX_RELEASE } from './update-file.js';
 
 @Controller('api')
+@RequirePermission('releases.manage')
 export class ReleasesController {
   constructor(private readonly releases: ReleasesService) {}
 
   @Get('releases')
+  @RequirePermission('fleet.view')
   list() {
     return this.releases.list();
   }

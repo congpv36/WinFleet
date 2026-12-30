@@ -12,7 +12,7 @@ if (!url) {
   process.exit(1);
 }
 if (!process.argv.includes('--yes')) {
-  console.log(`Lệnh này XÓA HẾT dữ liệu Master: agent, job, lịch, mẫu, nhật ký, bản cập nhật và khóa ký.
+  console.log(`Lệnh này XÓA HẾT dữ liệu Master: tài khoản, agent, job, lịch, mẫu, nhật ký, bản cập nhật và khóa ký.
   Cơ sở dữ liệu: ${new URL(url).pathname.slice(1)}
   Thư mục:       ${dataDir}
 Chắc chắn thì chạy: npm run db:reset -- --yes`);
@@ -27,7 +27,7 @@ try {
   await db.connect();
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.end();
-  console.log('Đã xóa sạch dữ liệu Master. Các agent cũ phải enroll lại.');
+  console.log('Đã xóa sạch dữ liệu Master. Tạo lại tài khoản bằng npm run user:create; các agent cũ phải enroll lại.');
 } catch (e) {
   const err = e as { code?: string; message?: string };
   const busy = ['EBUSY', 'EPERM', 'EACCES'].includes(err.code ?? '');

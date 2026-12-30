@@ -1,7 +1,9 @@
 import { Controller, Get, Query } from '@nestjs/common';
+import { RequirePermission } from '../../common/auth.js';
 import { AuditService } from './audit.service.js';
 
 @Controller('api/audit')
+@RequirePermission('audit.view')
 export class AuditController {
   constructor(private readonly audit: AuditService) {}
 

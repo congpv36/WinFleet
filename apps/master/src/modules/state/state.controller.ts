@@ -1,4 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
+import { RequirePermission } from '../../common/auth.js';
 import { TASK_CATALOG } from '@opshub/shared';
 import { MasterConfig } from '../../config/master-config.js';
 import { AgentsRepository } from '../agents/agents.repository.js';
@@ -16,6 +17,7 @@ const tasks = Object.fromEntries(
 );
 
 @Controller('api/state')
+@RequirePermission('fleet.view')
 export class StateController {
   constructor(
     private readonly agents: AgentsRepository,

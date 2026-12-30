@@ -28,7 +28,7 @@ let dataDir;
 const api = async (p, method = 'GET', body) => {
   const res = await fetch(base + p, {
     method,
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${ADMIN}` },
+    headers: { 'content-type': 'application/json', cookie: `winfleet_session=${ADMIN}` },
     body: body ? JSON.stringify(body) : undefined,
   });
   return { status: res.status, body: await res.json().catch(() => null) };
@@ -78,7 +78,7 @@ test('migration khớp với entity, hoàn tác và chạy lại được', asyn
   try {
     const diff = await ds.driver.createSchemaBuilder().log();
     assert.deepEqual(diff.upQueries.map((q) => q.query), []);
-    await ds.undoLastMigration();
+    for (const _ of ds.migrations) await ds.undoLastMigration();
     assert.deepEqual((await query(url, "SELECT tablename FROM pg_tables WHERE schemaname = 'public'")).map((r) => r.tablename), ['migrations']);
     await ds.runMigrations();
   } finally {
@@ -165,7 +165,7 @@ test('Master thứ hai trên cùng cơ sở dữ liệu bị từ chối', async
 });
 
 test('API: thân yêu cầu sai, quá lớn, id lạ đều trả lỗi rõ, không lỗi 500', async () => {
-  const raw = (body) => fetch(base + '/api/jobs', { method: 'POST', headers: { authorization: `Bearer ${ADMIN}` }, body });
+  const raw = (body) => fetch(base + '/api/jobs', { method: 'POST', headers: { cookie: `winfleet_session=${ADMIN}` }, body });
   assert.equal((await (await raw('{sai')).json()).error, 'bad_json');
   assert.equal((await raw('[1]')).status, 400);
   assert.equal((await raw(JSON.stringify({ x: 'a'.repeat(200_000) }))).status, 413);

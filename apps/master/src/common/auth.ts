@@ -1,37 +1,22 @@
-import { type CanActivate, type ExecutionContext, Injectable, SetMetadata, createParamDecorator } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
-import { safeEqualHex, sha256 } from '@opshub/shared';
+import { type ExecutionContext, SetMetadata, createParamDecorator } from '@nestjs/common';
 import type { Request } from 'express';
-import { MasterConfig } from '../config/master-config.js';
-import { AppError } from './app-error.js';
+import type { User } from '../modules/users/user.entity.js';
+import type { Permission } from './permissions.js';
 
-const PUBLIC = 'winfleet:public';
-type AuthedRequest = Request & { actor?: string };
+export const ACCESS = 'winfleet:access';
+export type Access = { kind: 'public' } | { kind: 'signed-in' } | { kind: 'permission'; permission: Permission };
 
-export const Public = () => SetMetadata(PUBLIC, true);
-
-export const Actor = createParamDecorator((_: unknown, ctx: ExecutionContext) => ctx.switchToHttp().getRequest<AuthedRequest>().actor ?? 'admin');
-
-@Injectable()
-export class AuthGuard implements CanActivate {
-  private readonly adminHash: string;
-
-  constructor(
-    private readonly reflector: Reflector,
-    config: MasterConfig,
-  ) {
-    this.adminHash = sha256(config.adminToken);
-  }
-
-  canActivate(ctx: ExecutionContext): boolean {
-    if (this.reflector.getAllAndOverride<boolean>(PUBLIC, [ctx.getHandler(), ctx.getClass()])) return true;
-    const req = ctx.switchToHttp().getRequest<AuthedRequest>();
-    const h = req.headers.authorization ?? '';
-    const token = h.startsWith('Bearer ') ? h.slice(7) : '';
-    if (!token || !safeEqualHex(sha256(token), this.adminHash)) {
-      throw new AppError(401, 'unauthorized', 'Sai hoặc thiếu admin token');
-    }
-    req.actor = 'admin';
-    return true;
-  }
+export interface AuthContext {
+  user: User;
+  tokenHash: string;
 }
+export type AuthedRequest = Request & { auth?: AuthContext };
+
+export const Public = () => SetMetadata(ACCESS, { kind: 'public' } satisfies Access);
+export const SignedIn = () => SetMetadata(ACCESS, { kind: 'signed-in' } satisfies Access);
+export const RequirePermission = (permission: Permission) => SetMetadata(ACCESS, { kind: 'permission', permission } satisfies Access);
+
+export const actorOf = (user: { username: string }): string => `user:${user.username}`;
+
+export const Auth = createParamDecorator((_: unknown, ctx: ExecutionContext) => ctx.switchToHttp().getRequest<AuthedRequest>().auth!);
+export const Actor = createParamDecorator((_: unknown, ctx: ExecutionContext) => actorOf(ctx.switchToHttp().getRequest<AuthedRequest>().auth!.user));

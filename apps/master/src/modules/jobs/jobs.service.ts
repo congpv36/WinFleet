@@ -37,6 +37,7 @@ export const jobView = (j: Job) => ({
   status: j.status,
   result: j.result,
   error: j.error,
+  createdBy: j.createdBy,
   createdAt: j.createdAt,
   expiresAt: j.expiresAt,
   sentAt: j.sentAt,
