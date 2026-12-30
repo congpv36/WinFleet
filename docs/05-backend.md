@@ -45,9 +45,10 @@ modules/
 
 ## Development mode
 
-`npm run dev:server` runs `apps/master/scripts/dev.js`, which combines two built-in watchers: `tsc --watch` compiles `src/` to `dist/`, and `node --watch` restarts the Master when a loaded file changes. No extra dependency such as `@nestjs/cli` is needed.
+`npm run dev:server` runs `apps/master/scripts/dev.js`, which combines two built-in watchers: `tsc --watch` compiles `src/` to `dist-dev/`, and `node --watch` restarts the Master when a loaded file changes. No extra dependency such as `@nestjs/cli` is needed.
 
 - Stop `npm run master` first: both use the same port and the same database lock.
+- The output folder is separate from `dist/`, because `npm test` and the other build commands delete and rebuild `dist/`; sharing it stopped the running dev server.
 - On a type error nothing is emitted (`--noEmitOnError`), so the previous build keeps running until the error is fixed.
 - A restart drops agent connections (they reconnect) and any job password held only in memory. Do not use this mode while real jobs are running.
 - It does not build the web UI. Run `npm run dev:web` in a second terminal and open http://localhost:5173.

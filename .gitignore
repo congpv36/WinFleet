@@ -4,6 +4,7 @@ node_modules/
 *.tgz
 
 dist/
+dist-dev/
 build/
 .vite/
 .cache/

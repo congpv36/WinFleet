@@ -7,6 +7,7 @@ Thêm mục mới **ở đầu** file sau mỗi phiên: làm gì, kết quả, q
 
 - Added `npm run dev:server` (`apps/master/scripts/dev.js`), built on `tsc --watch` and `node --watch`; no new dependency. Details in `05-backend.md`, "Development mode".
 - Checked with a temporary database on port 8099: an edit restarts the backend in about 2 seconds, a type error keeps the previous build running, and fixing it recovers.
+- Fixed: `npm test` stopped a running `dev:server` because both used `dist/`; dev mode now builds to `dist-dev/`.
 
 ## 2026-12-30 (tiếp): đăng nhập và phân quyền
 
