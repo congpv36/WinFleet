@@ -3,6 +3,7 @@ import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { AgentStatusBadge, JobStatusBadge } from '../components/status.jsx';
 import { HealthBadge, HealthDialog, needsCheck, useHealthDialog } from '../components/health.jsx';
 import { Badge, Button, Card, CardHeader, EmptyState, SkeletonRows, StatCard } from '../components/ui/index.js';
+import { useAuth } from '../hooks/useAuth.jsx';
 import { useI18n } from '../i18n/index.jsx';
 import { ACTIVE_STATUSES } from '../lib/labels.js';
 import { resultSummary } from '../lib/tasks.js';
@@ -10,6 +11,7 @@ import { ruleText, scheduleNeedsCheck, scheduleStatus } from '../lib/schedule.js
 
 export function OverviewPage({ state, navigate, openJob }) {
   const { t, fmt, taskTitle } = useI18n();
+  const { can } = useAuth();
   const agents = state?.agents ?? [];
   const jobs = state?.jobs ?? [];
   const live = agents.filter((a) => !a.revoked);
@@ -31,9 +33,11 @@ export function OverviewPage({ state, navigate, openJob }) {
         title={t('overview.title')}
         description={t('overview.desc')}
         actions={
-          <Button variant="primary" icon={Send} onClick={() => navigate('/dispatch')}>
-            {t('overview.dispatch')}
-          </Button>
+          can('jobs.dispatch') && (
+            <Button variant="primary" icon={Send} onClick={() => navigate('/dispatch')}>
+              {t('overview.dispatch')}
+            </Button>
+          )
         }
       />
       {badSchedules.length > 0 && (
@@ -48,7 +52,7 @@ export function OverviewPage({ state, navigate, openJob }) {
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         <StatCard icon={Server} label={t('overview.online')} value={state ? `${online}/${live.length}` : '—'} hint={t('overview.onlineHint')} onClick={() => navigate('/agents')} />
-        <StatCard icon={CircleCheck} tone="green" label={t('overview.idle')} value={state ? idle : '—'} hint={t('overview.idleHint')} onClick={() => navigate('/dispatch')} />
+        <StatCard icon={CircleCheck} tone="green" label={t('overview.idle')} value={state ? idle : '—'} hint={t('overview.idleHint')} onClick={() => navigate(can('jobs.dispatch') ? '/dispatch' : '/agents')} />
         <StatCard icon={PlayCircle} tone="amber" label={t('overview.active')} value={state ? active : '—'} hint={t('overview.activeHint')} onClick={() => navigate('/jobs', { status: 'active' })} />
         <StatCard icon={AlertTriangle} tone="red" label={t('overview.problems')} value={state ? problems : '—'} hint={t('overview.problemsHint')} onClick={() => navigate('/jobs', { status: 'problem' })} />
         <StatCard icon={Activity} tone={sick ? 'red' : 'green'} label={t('overview.needCheck')} value={state ? sick : '—'} hint={t('overview.needCheckHint')} onClick={() => navigate('/agents')} />

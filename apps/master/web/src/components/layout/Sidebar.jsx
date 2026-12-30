@@ -1,4 +1,4 @@
-import { Activity, CalendarClock, ClipboardList, Download, History, LayoutDashboard, LogOut, Moon, Send, Server, Settings, Sun, X } from 'lucide-react';
+import { Activity, CalendarClock, ClipboardList, Download, History, LayoutDashboard, LogOut, Moon, Send, Server, Settings, Sun, UserRound, Users, X } from 'lucide-react';
 import { cx } from '../../lib/cx.js';
 import { useI18n } from '../../i18n/index.jsx';
 import { LanguageSwitch } from './LanguageSwitch.jsx';
@@ -6,11 +6,12 @@ import { LanguageSwitch } from './LanguageSwitch.jsx';
 export const NAV = [
   { path: '/', key: 'nav.overview', icon: LayoutDashboard },
   { path: '/agents', key: 'nav.agents', icon: Server },
-  { path: '/dispatch', key: 'nav.dispatch', icon: Send },
+  { path: '/dispatch', key: 'nav.dispatch', icon: Send, permission: 'jobs.dispatch' },
   { path: '/schedules', key: 'nav.schedules', icon: CalendarClock },
   { path: '/jobs', key: 'nav.jobs', icon: History },
-  { path: '/updates', key: 'nav.updates', icon: Download },
-  { path: '/audit', key: 'nav.audit', icon: ClipboardList },
+  { path: '/updates', key: 'nav.updates', icon: Download, permission: 'releases.manage' },
+  { path: '/audit', key: 'nav.audit', icon: ClipboardList, permission: 'audit.view' },
+  { path: '/users', key: 'nav.users', icon: Users, permission: 'users.manage' },
   { path: '/settings', key: 'nav.settings', icon: Settings },
 ];
 
@@ -28,7 +29,7 @@ export function Logo() {
   );
 }
 
-export function Sidebar({ path, navigate, counts, connected, connText, theme, onToggleTheme, onLogout, onClose }) {
+export function Sidebar({ nav, user, path, navigate, counts, connected, connText, theme, onToggleTheme, onLogout, onClose }) {
   const { t } = useI18n();
   return (
     <nav className="flex h-full flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900" aria-label={t('nav.main')}>
@@ -41,7 +42,7 @@ export function Sidebar({ path, navigate, counts, connected, connText, theme, on
         )}
       </div>
       <ul className="flex-1 space-y-1 px-3 py-2">
-        {NAV.map(({ path: p, key, icon: Icon }) => {
+        {nav.map(({ path: p, key, icon: Icon }) => {
           const active = path === p;
           const count = counts?.[p];
           return (
@@ -82,6 +83,13 @@ export function Sidebar({ path, navigate, counts, connected, connText, theme, on
         <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-500 dark:text-slate-400" title={connText}>
           <span className={cx('size-2 shrink-0 rounded-full', connected ? 'bg-emerald-500' : 'bg-rose-500')} aria-hidden />
           <span className="truncate">{connText}</span>
+        </div>
+        <div className="flex items-center gap-3 px-3 py-2 text-sm" title={user.username}>
+          <UserRound className="size-4.5 shrink-0 text-slate-400" aria-hidden />
+          <span className="min-w-0 leading-tight">
+            <span className="block truncate font-medium text-slate-800 dark:text-slate-200">{user.username}</span>
+            <span className="block text-xs text-slate-500 dark:text-slate-400">{t(`users.roles.${user.role}`)}</span>
+          </span>
         </div>
         <LanguageSwitch />
         <button

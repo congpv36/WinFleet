@@ -4,13 +4,16 @@ import { api } from '../api.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { JobStatusBadge } from '../components/status.jsx';
 import { Badge, Button, Card, ConfirmDialog, EmptyState, Menu, SkeletonRows, useToast } from '../components/ui/index.js';
+import { useAuth } from '../hooks/useAuth.jsx';
 import { useI18n } from '../i18n/index.jsx';
+import { personName } from '../lib/labels.js';
 import { ruleText, scheduleStatus, wallClock, zoneLabel } from '../lib/schedule.js';
 
 const TH = 'px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400';
 
 export function SchedulesPage({ state, navigate, refresh, editSchedule, newSchedule }) {
   const { t, fmt, taskTitle, errMsg } = useI18n();
+  const { can } = useAuth();
   const toast = useToast();
   const [confirm, setConfirm] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -52,9 +55,11 @@ export function SchedulesPage({ state, navigate, refresh, editSchedule, newSched
         title={t('schedule.title')}
         description={state ? `${t('schedule.desc')} ${t('schedule.clockNow', { time: clock.time, zone: zoneLabel(state) })}` : t('schedule.desc')}
         actions={
-          <Button variant="primary" icon={Plus} onClick={newSchedule}>
-            {t('schedule.new')}
-          </Button>
+          can('plans.manage') && (
+            <Button variant="primary" icon={Plus} onClick={newSchedule}>
+              {t('schedule.new')}
+            </Button>
+          )
         }
       />
       <Card>
@@ -86,6 +91,7 @@ export function SchedulesPage({ state, navigate, refresh, editSchedule, newSched
                       <td className="px-4 py-3 align-top">
                         <p className="font-medium text-slate-900 dark:text-slate-100">{s.name}</p>
                         <p className="max-w-xs text-xs text-slate-500 dark:text-slate-400">{s.steps.map((x) => taskTitle(x.type, state.tasks[x.type]?.title)).join(', ')}</p>
+                        {s.createdBy && <p className="text-xs text-slate-400">{t('schedule.by', { name: personName(s.createdBy) })}</p>}
                       </td>
                       <td className="px-4 py-3 align-top whitespace-nowrap text-slate-700 dark:text-slate-300">{names.get(s.agentId) ?? s.agentId.slice(0, 8)}</td>
                       <td className="px-4 py-3 align-top whitespace-nowrap">
@@ -126,7 +132,7 @@ export function SchedulesPage({ state, navigate, refresh, editSchedule, newSched
                       </td>
                       <td className="px-4 py-3 align-top">
                         <div className="flex justify-end">
-                          <Menu label={t('schedule.actions', { name: s.name })} items={menu(s)} />
+                          {can('plans.manage') && <Menu label={t('schedule.actions', { name: s.name })} items={menu(s)} />}
                         </div>
                       </td>
                     </tr>

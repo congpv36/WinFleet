@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { JobStatusBadge } from '../components/status.jsx';
 import { Button, Card, ConfirmDialog, EmptyState, Input, Select, SkeletonRows, useToast } from '../components/ui/index.js';
+import { useAuth } from '../hooks/useAuth.jsx';
 import { useI18n } from '../i18n/index.jsx';
 import { cx } from '../lib/cx.js';
 import { FINAL_STATUSES } from '../lib/labels.js';
@@ -20,6 +21,7 @@ const TH = 'px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-sla
 
 export function JobsPage({ state, route, navigate, openJob, refresh }) {
   const { t, fmt, taskTitle, errMsg } = useI18n();
+  const { can } = useAuth();
   const toast = useToast();
   const [q, setQ] = useState('');
   const [agentId, setAgentId] = useState('');
@@ -74,9 +76,11 @@ export function JobsPage({ state, route, navigate, openJob, refresh }) {
         title={t('jobs.title')}
         description={t('jobs.desc')}
         actions={
-          <Button icon={RotateCcw} onClick={() => setConfirm(true)} disabled={!finished}>
-            {t('jobs.refresh')}
-          </Button>
+          can('jobs.clear') && (
+            <Button icon={RotateCcw} onClick={() => setConfirm(true)} disabled={!finished}>
+              {t('jobs.refresh')}
+            </Button>
+          )
         }
       />
       <Card>
@@ -136,7 +140,7 @@ export function JobsPage({ state, route, navigate, openJob, refresh }) {
             icon={History}
             title={t(jobs.length ? 'jobs.noMatch' : 'jobs.empty')}
             description={t(jobs.length ? 'jobs.noMatchDesc' : 'jobs.emptyDesc')}
-            action={!jobs.length && <Button onClick={() => navigate('/dispatch')}>{t('jobs.goDispatch')}</Button>}
+            action={!jobs.length && can('jobs.dispatch') && <Button onClick={() => navigate('/dispatch')}>{t('jobs.goDispatch')}</Button>}
           />
         ) : (
           <div className="overflow-x-auto">

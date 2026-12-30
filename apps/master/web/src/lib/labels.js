@@ -35,3 +35,5 @@ export function cmpVersion(a, b) {
   for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
   return 0;
 }
+
+export const personName = (actor) => (actor?.startsWith('user:') ? actor.slice(5) : actor);

@@ -1,6 +1,7 @@
 import { Check, Languages, Monitor, Moon, Palette, Sun } from 'lucide-react';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
-import { Card, CardHeader } from '../components/ui/index.js';
+import { PasswordForm } from '../components/PasswordForm.jsx';
+import { Card, CardHeader, useToast } from '../components/ui/index.js';
 import { LANGS, useI18n } from '../i18n/index.jsx';
 import { cx } from '../lib/cx.js';
 
@@ -38,6 +39,7 @@ function OptionCard({ selected, onSelect, icon: Icon, title, description, lang }
 
 export function SettingsPage({ themeMode, setThemeMode }) {
   const { t, lang, setLang } = useI18n();
+  const toast = useToast();
   const LANG_DESC = { vi: 'Vietnamese', en: 'Tiếng Anh' };
   const THEMES = [
     { mode: 'light', icon: Sun, title: t('settings.light'), description: t('settings.lightDesc') },
@@ -62,6 +64,12 @@ export function SettingsPage({ themeMode, setThemeMode }) {
             {THEMES.map((x) => (
               <OptionCard key={x.mode} selected={themeMode === x.mode} onSelect={() => setThemeMode(x.mode)} icon={x.icon} title={x.title} description={x.description} />
             ))}
+          </div>
+        </Card>
+        <Card>
+          <CardHeader title={t('account.title')} description={t('account.desc')} />
+          <div className="max-w-sm p-5">
+            <PasswordForm onDone={() => toast.success(t('account.changed'))} />
           </div>
         </Card>
         <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">

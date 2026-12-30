@@ -6,6 +6,7 @@ import { AgentStatusBadge } from '../components/status.jsx';
 import { BrowserInfo, PlaywinInfo } from '../components/apps.jsx';
 import { HealthBadge, HealthDialog, useHealthDialog } from '../components/health.jsx';
 import { Button, Card, Checkbox, ConfirmDialog, EmptyState, Menu, SkeletonRows, Tag, useToast } from '../components/ui/index.js';
+import { useAuth } from '../hooks/useAuth.jsx';
 import { useI18n } from '../i18n/index.jsx';
 import { cmpVersion } from '../lib/labels.js';
 import { EnrollDialog } from './EnrollDialog.jsx';
@@ -14,6 +15,7 @@ const TH = 'px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-sla
 
 export function AgentsPage({ state, navigate, refresh }) {
   const { t, fmt, taskTitle, errMsg } = useI18n();
+  const { can } = useAuth();
   const toast = useToast();
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [revoking, setRevoking] = useState(null);
@@ -54,9 +56,11 @@ export function AgentsPage({ state, navigate, refresh }) {
         title={t('agents.title')}
         description={t('agents.desc')}
         actions={
-          <Button variant="primary" icon={Plus} onClick={() => setEnrollOpen(true)}>
-            {t('agents.add')}
-          </Button>
+          can('agents.manage') && (
+            <Button variant="primary" icon={Plus} onClick={() => setEnrollOpen(true)}>
+              {t('agents.add')}
+            </Button>
+          )
         }
       />
       {revokedCount > 0 && (
@@ -77,9 +81,11 @@ export function AgentsPage({ state, navigate, refresh }) {
             title={t('agents.empty')}
             description={t('agents.emptyDesc')}
             action={
-              <Button variant="primary" icon={Plus} onClick={() => setEnrollOpen(true)}>
-                {t('agents.add')}
-              </Button>
+              can('agents.manage') && (
+                <Button variant="primary" icon={Plus} onClick={() => setEnrollOpen(true)}>
+                  {t('agents.add')}
+                </Button>
+              )
             }
           />
         ) : (
@@ -105,7 +111,7 @@ export function AgentsPage({ state, navigate, refresh }) {
                       <p className="font-mono text-[11px] text-slate-400" title={a.id}>
                         {a.id.slice(0, 8)} · v{a.version || '?'}
                       </p>
-                      {latest && !a.revoked && cmpVersion(a.version, latest) < 0 && (
+                      {latest && can('releases.manage') && !a.revoked && cmpVersion(a.version, latest) < 0 && (
                         <button
                           type="button"
                           onClick={() => navigate('/updates')}
@@ -136,7 +142,7 @@ export function AgentsPage({ state, navigate, refresh }) {
                     </td>
                     <td className="px-4 py-3 align-top">
                       <div className="flex justify-end gap-1">
-                        {a.idle && (
+                        {a.idle && can('jobs.dispatch') && (
                           <Button size="sm" icon={Send} onClick={() => navigate('/dispatch', { agent: a.id })}>
                             {t('agents.dispatch')}
                           </Button>
@@ -146,7 +152,7 @@ export function AgentsPage({ state, navigate, refresh }) {
                           items={[
                             ...(a.revoked ? [] : [{ label: t('health.menuItem'), icon: Activity, onSelect: () => healthDlg.open(a) }]),
                             { label: t('agents.copyId'), icon: Copy, onSelect: () => copyId(a) },
-                            ...(a.revoked
+                            ...(a.revoked || !can('agents.manage')
                               ? []
                               : [
                                   { separator: true },

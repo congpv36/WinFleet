@@ -3,10 +3,11 @@ import { ClipboardList, RefreshCw } from 'lucide-react';
 import { api } from '../api.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { Badge, Button, Card, EmptyState, Select, SkeletonRows } from '../components/ui/index.js';
+import { personName } from '../lib/labels.js';
 import { useI18n } from '../i18n/index.jsx';
 
 const TH = 'px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400';
-const TONE = { revoke: 'red', clear: 'red', delete: 'red', create: 'blue', enroll: 'green', connect: 'green', disconnect: 'gray', result: 'gray', update: 'blue', health_error: 'red', health_ok: 'green', crash: 'red', offline_long: 'amber', missed: 'red', auto_pause: 'red' };
+const TONE = { revoke: 'red', clear: 'red', delete: 'red', create: 'blue', enroll: 'green', connect: 'green', disconnect: 'gray', result: 'gray', update: 'blue', login_failed: 'red', reset_password: 'amber', health_error: 'red', health_ok: 'green', crash: 'red', offline_long: 'amber', missed: 'red', auto_pause: 'red' };
 const toneOf = (action) => TONE[action.split('.').pop()] ?? 'gray';
 const isUuid = (v) => typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v);
 
@@ -41,6 +42,9 @@ export function AuditPage({ state }) {
     if (!detail || typeof detail !== 'object') return '';
     return Object.entries(detail)
       .map(([k, v]) => {
+        if (k === 'role') return `${t('users.role')}: ${t(`users.roles.${v}`)}`;
+        if (k === 'disabled') return t(v ? 'users.stDisabled' : 'users.stActive');
+        if (k === 'username') return v;
         if (k === 'agentId' && names.get(v)) return `${t('audit.dAgent')}: ${names.get(v)}`;
         if (k === 'type' && tasks[v]) return `${t('audit.dTask')}: ${taskTitle(v, tasks[v].title)}`;
         if (k === 'steps' && Array.isArray(v)) return `${t('audit.dSteps')}: ${v.map((x) => taskTitle(x, tasks[x]?.title)).join(', ')}`;
@@ -98,7 +102,7 @@ export function AuditPage({ state }) {
                 {shown.map((r) => {
                   const text = detailText(r.detail);
                   const actorId = r.actor?.startsWith('agent:') ? r.actor.slice(6) : r.actor;
-                  const actor = names.get(actorId) ?? (isUuid(actorId) ? actorId.slice(0, 8) : r.actor);
+                  const actor = names.get(actorId) ?? (isUuid(actorId) ? actorId.slice(0, 8) : personName(r.actor));
                   return (
                     <tr key={r.id}>
                       <td className="px-4 py-2.5 whitespace-nowrap text-slate-600 tabular-nums dark:text-slate-400">{fmt.dateTime(r.ts)}</td>

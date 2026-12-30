@@ -2,6 +2,7 @@ import { AlertCircle } from 'lucide-react';
 import { JobStatusBadge } from '../components/status.jsx';
 import { Drawer } from '../components/ui/index.js';
 import { useI18n } from '../i18n/index.jsx';
+import { personName } from '../lib/labels.js';
 import { CopyButton } from './EnrollDialog.jsx';
 
 function Section({ title, children, actions }) {
@@ -122,6 +123,7 @@ export function JobDetailDrawer({ jobId, state, onClose }) {
                 [t('detail.agent'), agent ? `${agent.name} (${agent.hostname || '—'})` : job.agentId],
                 [t(job.scheduleId ? 'detail.schedule' : 'detail.batch'), job.batchName ?? '—'],
                 [t('detail.created'), fmt.dateTime(job.createdAt)],
+                [t('detail.createdBy'), job.createdBy ? personName(job.createdBy) : '—'],
                 [t('detail.started'), fmt.dateTime(job.startedAt)],
                 [t('detail.finished'), fmt.dateTime(job.finishedAt)],
                 [t('detail.expires'), fmt.dateTime(job.expiresAt)],
