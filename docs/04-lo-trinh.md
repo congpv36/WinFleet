@@ -21,7 +21,7 @@ Nền tảng đi trước, tác vụ vận hành theo sau. Số tuần là ướ
 4. **Cấp phát MAC có khóa** (bảng `mac_pool`, lease) và nhập MAC từ sheet.
 5. **Khảo sát RunningWin** bằng Process Monitor, rồi làm `app.config` (SRS-02) và bảng `week_calendar` + rule engine.
 6. **Scheduler + workflow có thứ tự + canary** cho chuỗi 11:00, preflight 10:50; cảnh báo Telegram.
-7. Nâng cấp an toàn trước khi dùng thật: TLS/mTLS, secret của agent bằng DPAPI, tài khoản người dùng + vai trò + 2FA cho giao diện, giới hạn tốc độ enroll/đăng nhập, PostgreSQL, tự cập nhật agent có ký số.
+7. Nâng cấp an toàn trước khi dùng thật: TLS/mTLS, secret của agent bằng DPAPI, 2FA cho giao diện (tài khoản + vai trò + chống dò mật khẩu đã xong 2026-12-30), giới hạn tốc độ enroll.
 
 ## Gợi ý câu lệnh mở đầu phiên làm việc với Claude Code
 

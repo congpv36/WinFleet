@@ -3,6 +3,15 @@
 Thêm mục mới **ở đầu** file sau mỗi phiên: làm gì, kết quả, quyết định mới, việc dở dang.
 
 
+## 2026-12-30 (tiếp): đăng nhập và phân quyền
+
+- Người dùng duyệt kế hoạch, bỏ phần xác thực 2 lớp. Bỏ hẳn `ADMIN_TOKEN`; mỗi người một tài khoản, 3 vai trò. Chi tiết ở `05-backend.md` mục "Đăng nhập và phân quyền". Không thêm thư viện. Nhánh `dang-nhap-phan-quyen`.
+- Giao diện: trang đăng nhập mới, bắt đổi mật khẩu tạm, trang Người dùng, đổi mật khẩu ở Cài đặt, ẩn mục và nút không có quyền, hiện người giao job, người tạo lịch.
+- Cần Node 24.7 trở lên.
+- Kiểm: `npm test` 170/170 (thêm `test/auth.test.js`, có ma trận vai trò trên mọi API); chạy thử Edge ẩn đủ 3 vai trò với agent thật và `net.mac.read`, bản điện thoại, tiếng Anh, chế độ dev, Master khởi động lại.
+- **Chưa kiểm chứng:** chạy sau HTTPS/proxy thật (`COOKIE_SECURE`, `TRUST_PROXY`).
+- Lưu ý khi làm: `npm run build:web` ghi vào `apps/master/web/dist`, là thư mục Master đang chạy đọc trực tiếp; muốn thử giao diện mới khi Master của người dùng còn chạy thì build ra thư mục khác (`vite build --outDir`).
+
 ## 2026-12-30: chuyển BE sang NestJS + TypeORM + PostgreSQL
 
 - Người dùng cho toàn quyền: tham khảo cấu trúc hệ thống thật (n8n, Immich, Twenty), viết lại BE, bắt đầu với dữ liệu sạch. Chi tiết ở `05-backend.md`. Nhánh `nestjs-postgresql`.

@@ -33,7 +33,7 @@ Mọi mục dưới đây có test tự động (`npm test`, 11 test) hoặc đ�
 
 ## Yêu cầu
 
-- Node.js **22.13 trở lên**.
+- Node.js **24.7 trở lên** (Master băm mật khẩu bằng Argon2 có sẵn của Node).
 - **PostgreSQL** (đã chạy với bản 18) trên máy Master, xem "Chuẩn bị PostgreSQL".
 - Agent cần Node.js, thư viện `ws` và `playwright-core` (điều khiển PlayWin; không tải trình duyệt nào).
 
@@ -49,7 +49,7 @@ CREATE ROLE winfleet_test LOGIN CREATEDB PASSWORD 'MAT_KHAU';
 CREATE DATABASE winfleet_test OWNER winfleet_test;
 ```
 
-Chép `.env.example` thành `.env` (không commit) rồi điền `DATABASE_URL`, `TEST_DATABASE_URL`; có thể đặt luôn `ADMIN_TOKEN`, `PORT` ở đó. Bảng tự tạo khi Master khởi động.
+Chép `.env.example` thành `.env` (không commit) rồi điền `DATABASE_URL`, `TEST_DATABASE_URL`; có thể đặt luôn `PORT` ở đó. Bảng tự tạo khi Master khởi động.
 Xóa sạch dữ liệu để làm lại từ đầu: tắt Master rồi `npm run db:reset -- --yes`.
 
 ## Chạy thử trên một máy
@@ -57,20 +57,39 @@ Xóa sạch dữ liệu để làm lại từ đầu: tắt Master rồi `npm ru
 ```bash
 npm install
 
-# 1) Chạy Master (tự build giao diện trước; đặt ADMIN_TOKEN cố định, bỏ trống thì sinh token tạm và in ra)
-ADMIN_TOKEN=doi-token-nay PORT=8080 npm run master
+# 1) Tạo tài khoản quản trị đầu tiên; lệnh in mật khẩu tạm một lần
+npm run user:create -- admin
 
-# 2) Mở http://localhost:8080 , đăng nhập bằng ADMIN_TOKEN, bấm "Thêm agent", đặt tên (vd SRV-01), bấm "Tạo mã" và copy lệnh enroll
+# 2) Chạy Master (tự build giao diện trước)
+PORT=8080 npm run master
+
+# 3) Mở http://localhost:8080 , đăng nhập, đổi mật khẩu tạm, vào Agent bấm "Thêm agent", đặt tên (vd SRV-01), bấm "Tạo mã" và copy lệnh enroll
 #    Tên agent do Master đặt lúc tạo mã; agent không tự đặt tên.
 npm run agent -- enroll --master http://localhost:8080 --token <MÃ>
 
-# 3) Chạy Agent
+# 4) Chạy Agent
 npm run agent -- run
 ```
 
 **Chế độ dev (tự đăng nhập):** thêm `OPSHUB_DEV_AUTOLOGIN=1` khi chạy Master. Mở giao diện **trên chính máy Master**
-(`http://localhost:8080`) sẽ vào luôn, không cần gõ token; truy cập từ máy khác vẫn phải nhập token. Mặc định tắt.
-Lưu ý: khi bật, mọi chương trình trên máy Master đều lấy được admin token. Không bật khi dùng thật.
+(`http://localhost:8080`) sẽ vào luôn bằng tài khoản quản trị đầu tiên; truy cập từ máy khác hoặc qua proxy vẫn phải đăng nhập. Mặc định tắt.
+Lưu ý: khi bật, mọi chương trình trên máy Master đều vào được với quyền quản trị. Không bật khi dùng thật.
+
+## Người dùng và quyền
+
+| Vai trò | Được làm |
+| --- | --- |
+| Quản trị (`admin`) | Toàn quyền: người dùng, agent, bản cập nhật, nhật ký, xóa lịch sử job |
+| Vận hành (`operator`) | Xem (trừ nhật ký), giao việc, quản lý lịch hẹn và mẫu |
+| Chỉ xem (`viewer`) | Xem agent, job, lịch hẹn |
+
+Quản trị thêm, khóa, đổi vai trò, đặt lại mật khẩu ở trang **Người dùng**. Quên mật khẩu quản trị thì chạy trên máy Master:
+
+```bash
+npm run user:reset -- <tên đăng nhập>
+```
+
+Khi đưa Master ra Internet sau HTTPS (reverse proxy trên cùng máy): đặt `COOKIE_SECURE=1` và `TRUST_PROXY=1` trong `.env`.
 
 Trên giao diện, agent hiện **Rảnh** ở trang **Agent**; sang trang **Giao việc** thêm việc "Đọc địa chỉ MAC" rồi giao.
 
@@ -94,8 +113,10 @@ Không dùng `innerHTML`/`dangerouslySetInnerHTML` (test `test/web-ui.test.js` k
 Tạo job bằng API:
 
 ```bash
+curl -c cookie.txt -X POST http://localhost:8080/api/auth/login \
+  -d '{"username":"<tên>","password":"<mật khẩu>"}'
 curl -X POST http://localhost:8080/api/jobs \
-  -H "authorization: Bearer $ADMIN_TOKEN" \
+  -b cookie.txt \
   -d '{"agentId":"<id>","type":"net.mac.read","params":{"expect":["AA-BB-CC-DD-EE-FF"]}}'
 ```
 
