@@ -90,6 +90,7 @@ test/e2e.test.js  test đầu-cuối, dùng card mạng giả để chạy ổn 
 
 ## Quy tắc làm việc
 
+- **Prefer existing standards** (2026-12-30, user's rule): when a problem already has a standard, a mature library or a proven approach, use it instead of designing a new one, and say which one is followed. Write custom code only when nothing fits, and give the reason. New dependencies still need the user's approval.
 - **Không chạy tác vụ có tác động lên máy hay tài khoản thật.** Chỉ dùng dữ liệu giả hoặc máy thử mà người dùng chỉ định.
 - **Không đưa mật khẩu, token, proxy, tài khoản thật vào repo**, kể cả trong test, README hay file Excel nguồn. Dùng giá trị giả.
 - Thêm tác vụ mới theo 4 bước trong `README.md` mục "Thêm một tác vụ mới" và **viết test cho nó** trong `test/`.
