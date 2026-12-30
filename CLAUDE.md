@@ -1,6 +1,6 @@
 # WinFleet (tên cũ OpsHub): hướng dẫn cho Claude
 
-Người dùng làm việc bằng **tiếng Việt**. Trả lời, chữ trên giao diện và commit message đều bằng tiếng Việt.
+Trả lời người dùng bằng **tiếng Việt**. Những gì làm trong dự án dùng **tiếng Anh** (2026-12-30, người dùng yêu cầu): tên nhánh, commit message, PR, tên file, tên trong code, tên test, tài liệu viết mới. Không tự dịch lại phần cũ. Giao diện giữ hai ngôn ngữ VI/EN.
 
 **Không viết comment trong code** (2026-12-24, người dùng yêu cầu; đã xóa hết comment cũ trong JS/JSX/CSS/.bat). Code mới cũng không thêm comment; giải thích đặt trong tài liệu `docs/` hoặc câu trả lời.
 
