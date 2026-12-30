@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { createMaster } from '../apps/master/src/server.js';
+import { createMaster } from './helpers/master.js';
 
 const ADMIN = 'test-admin-token';
 const masters = [];

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CLOSE } from '@opshub/shared';
-import { createMaster } from '../apps/master/src/server.js';
+import { createMaster } from './helpers/master.js';
 import { createAgent } from '../apps/agent/src/agent.js';
 import { enroll } from '../apps/agent/src/enroll.js';
 import { formatStatus } from '../apps/agent/src/status.js';

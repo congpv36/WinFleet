@@ -565,6 +565,8 @@ export const vi = {
     schedule_not_found: 'Không tìm thấy lịch',
     schedule_not_active: 'Lịch không còn hoạt động',
     schedule_past: 'Thời điểm chạy đã qua, chọn thời điểm khác',
+    schedule_changed: 'Lịch vừa bị thay đổi, hãy tải lại trang rồi thử lại',
+    conflict: 'Dữ liệu vừa bị thay đổi ở nơi khác, hãy thử lại',
     schedule_secret_lost: 'Không đọc được mật khẩu đã lưu, hãy nhập lại mật khẩu',
     too_many_schedules: 'Đã đạt số lịch tối đa',
     invalid_schedule: 'Thời gian chạy không hợp lệ',

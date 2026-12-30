@@ -568,6 +568,8 @@ export const en = {
     schedule_not_found: 'Schedule not found',
     schedule_not_active: 'The schedule is no longer active',
     schedule_past: 'That time has passed; pick another',
+    schedule_changed: 'The schedule just changed; reload the page and try again',
+    conflict: 'The data was just changed elsewhere; try again',
     schedule_secret_lost: 'Saved password is unreadable; enter it again',
     too_many_schedules: 'Schedule limit reached',
     invalid_schedule: 'Invalid run time',

@@ -3,6 +3,15 @@
 Thêm mục mới **ở đầu** file sau mỗi phiên: làm gì, kết quả, quyết định mới, việc dở dang.
 
 
+## 2026-12-30: chuyển BE sang NestJS + TypeORM + PostgreSQL
+
+- Người dùng cho toàn quyền: tham khảo cấu trúc hệ thống thật (n8n, Immich, Twenty), viết lại BE, bắt đầu với dữ liệu sạch. Chi tiết ở `05-backend.md`. Nhánh `nestjs-postgresql`.
+- Cài PostgreSQL 18.7 (bộ cài EnterpriseDB, đã kiểm chữ ký) trên máy này, chỉ nghe localhost; tài khoản `winfleet` và `winfleet_test`, mật khẩu ở `.env`; mật khẩu `postgres` ở `%APPDATA%\postgresql\pgpass.conf`.
+- API, giao thức, agent và giao diện không đổi (chỉ thêm 2 câu lỗi). Thêm `npm run db:reset`.
+- Lỗi thấy khi làm và đã sửa: "Thử lại" cập nhật trả trạng thái sau khi agent đã phản hồi; gửi nội dung quá lớn làm yêu cầu kế tiếp bị treo.
+- Kiểm: toàn bộ test đạt trên PostgreSQL (thêm `test/postgres.test.js`: giao trùng, đua lịch, enroll trùng, rớt kết nối database); chạy thật Master + agent bằng `net.mac.read`, lịch hẹn, khởi động lại, 8 trang giao diện không lỗi console.
+- **Chưa kiểm chứng:** PlayWin/Viva88/RunningWin2 qua BE mới (chỉ agent giả); Master trên Linux/VPS; chạy lâu ngày.
+
 ## 2026-12-28 (tiếp): lịch hẹn
 
 - Người dùng yêu cầu đặt lịch giao việc; duyệt kế hoạch: một lần/hằng ngày/theo thứ, một agent mỗi lịch, mật khẩu lưu mã hóa trên Master, chờ mặc định 15 phút.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createMaster } from '../apps/master/src/server.js';
+import { createMaster } from './helpers/master.js';
 import { createAgent } from '../apps/agent/src/agent.js';
 import { enroll } from '../apps/agent/src/enroll.js';
 
@@ -99,7 +99,7 @@ test('mẫu công việc: tạo, sửa, xóa; không lưu mật khẩu', async (
     { type: 'app.playwin.login', params: { username: USER, dryRun: true } },
     { type: 'web.viva88.credit', params: { username: USER } },
   ]);
-  const raw = JSON.stringify(master.db.prepare('SELECT * FROM workflows').all());
+  const raw = JSON.stringify(await master.query('SELECT * FROM workflows'));
   assert.ok(!raw.includes(PASS), 'mật khẩu bị lưu vào DB');
 
   assert.equal((await api('/api/workflows', { method: 'POST', body: { name: 'Sáng thứ hai', steps: [{ type: 'net.mac.read' }] } })).status, 409);
@@ -147,7 +147,7 @@ test('giao đợt: việc khác loại chạy song song, agent bận rồi về 
   assert.ok(a.start < b.end && b.start < a.end, 'hai việc khác loại phải chạy chồng thời gian');
   await waitFor(async () => (await agentState(id)).idle);
 
-  const raw = JSON.stringify(master.db.prepare('SELECT * FROM jobs').all());
+  const raw = JSON.stringify(await master.query('SELECT * FROM jobs'));
   assert.ok(!raw.includes(PASS), 'mật khẩu bị lưu vào DB');
 });
 
@@ -168,7 +168,7 @@ test('giao đợt: hai việc cùng loại chạy lần lượt', async () => {
 
 test('giao đợt: từ chối agent offline, thiếu năng lực, tham số sai (không tạo job nào)', async () => {
   const { agent, id } = await newAgent('SRV-THIEU', { 'web.viva88.credit': FAKE_TASKS['web.viva88.credit'] });
-  const before = master.db.prepare('SELECT COUNT(*) AS n FROM jobs').get().n;
+  const before = (await master.query('SELECT COUNT(*)::int AS n FROM jobs'))[0].n;
 
   const missing = await api('/api/batches', {
     method: 'POST',
@@ -186,7 +186,7 @@ test('giao đợt: từ chối agent offline, thiếu năng lực, tham số sai
   assert.equal(off.status, 409);
   assert.equal(off.body.error, 'agent_offline');
 
-  assert.equal(master.db.prepare('SELECT COUNT(*) AS n FROM jobs').get().n, before, 'không được tạo job khi đợt bị từ chối');
+  assert.equal((await master.query('SELECT COUNT(*)::int AS n FROM jobs'))[0].n, before, 'không được tạo job khi đợt bị từ chối');
 });
 
 test('làm mới: xóa job đã kết thúc, giữ job đang chờ, ghi audit', async () => {
@@ -196,7 +196,7 @@ test('làm mới: xóa job đã kết thúc, giữ job đang chờ, ghi audit', 
   const pending = await api('/api/jobs', { method: 'POST', body: { agentId: id, type: 'web.viva88.credit', params: { username: USER, password: PASS } } });
   assert.equal(pending.status, 201);
 
-  const finished = master.db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('ok','fail','needs_human','expired')").get().n;
+  const finished = (await master.query("SELECT COUNT(*)::int AS n FROM jobs WHERE status IN ('ok','fail','needs_human','expired')"))[0].n;
   assert.ok(finished > 0);
   const r = await api('/api/jobs/clear', { method: 'POST' });
   assert.equal(r.status, 200);
@@ -204,7 +204,7 @@ test('làm mới: xóa job đã kết thúc, giữ job đang chờ, ghi audit', 
 
   const left = (await api('/api/state')).body.jobs;
   assert.deepEqual(left.map((j) => j.id), [pending.body.id]);
-  assert.equal(master.db.prepare('SELECT COUNT(*) AS n FROM batches').get().n, 0, 'đợt rỗng phải bị xóa');
+  assert.equal((await master.query('SELECT COUNT(*)::int AS n FROM batches'))[0].n, 0, 'đợt rỗng phải bị xóa');
   const audit = (await api('/api/audit')).body;
   assert.ok(audit.some((a) => a.action === 'jobs.clear'));
 });

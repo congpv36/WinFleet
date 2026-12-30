@@ -35,8 +35,9 @@ Nền tảng **Master – Agent** bằng Node.js để tự động hóa vận h
 - **Agent tự tìm trình duyệt** (2026-12-24, bản 0.3.2, `apps/agent/src/tasks/browser-locate.js`): `browserChannel`/`OPSHUB_BROWSER_CHANNEL` cấu hình tay (chỉ `msedge`/`chrome`; không có trên máy thì báo lỗi, không đổi trình duyệt) → Edge → Chrome, tìm đúng các thư mục playwright-core dùng (Program Files (x86), Program Files, %LOCALAPPDATA%), phiên bản lấy từ tên thư mục con, không gọi PowerShell. Không có: `web.viva88.credit` trả `needs_human`, không mở gì; kết quả job có `browser`, `browserVersion`. Báo Master như PlayWin (`apps.browser`, Master **gộp** với dữ liệu cũ); trang Agent hiện "Edge 159…" / "Không có trình duyệt", Giao việc cảnh báo. Component chung `apps/master/web/src/components/apps.jsx` (tên cũ `playwin.jsx`). Đã kiểm thật trên máy này (Edge 159 + Chrome; cấu hình sai → needs_human). Bản 0.3.2 chưa đóng gói/đẩy.
 - **Agent tự kiểm sức khỏe máy** (2026-12-24, bản 0.4.0, `apps/agent/src/health.js`, `crash.js`): giờ (so Master), ổ đĩa, quyền ghi, `state.json`, phiên Windows, RAM, Windows, PlayWin/trình duyệt, sập gần đây; gửi tin `health` khi đổi; kiểm trước job (đĩa < 300 MB, không ghi được, phiên dịch vụ cho việc `needsDesktop`) → `needs_human`; màn hình khóa chỉ cảnh báo (người dùng chưa xác nhận, đổi nếu thấy việc lỗi khi khóa). Hạn job so theo giờ Master. `state.json` hỏng thì giữ file + báo Lỗi. **Agent sập thoát mã 4** (trước đây mã 1 làm bộ giám sát không chạy lại), ghi `last-crash.json`, lần nối sau báo Master; sập 5 lần/10 phút thì nghỉ 5 phút. Master: nhãn "N lỗi máy" trang Agent, thẻ "Máy cần kiểm tra" ở Tổng quan, nhật ký `agent.health_error`/`crash`/`offline_long` (> 30 phút). Đã kiểm thật trên máy này (Master tạm + 4 agent `run`). Bản 0.4.0 chưa đóng gói/đẩy.
 - **Tác vụ `app.runningwin2.account`** (2026-12-28, bản 0.5.0; `runningwin2-account.js`, `runningwin2-driver.js`, `runningwin2-locate.js`, `win32-bridge.js` trong `apps/agent/src/tasks/`): mở `AppLauncher.exe`, đăng nhập, đọc mã tài khoản + ngày hết hạn từ tiêu đề cửa sổ chính, đóng app. App .NET WinForms, điều khiển bằng thông điệp Win32 qua PowerShell script cố định. Đã chạy thật đạt trên máy này khi gọi thẳng handler; chưa chạy qua Master → agent; nhánh sai mật khẩu chưa thấy thật. Trang Agent chưa hiện đường dẫn RunningWin2. Bản 0.5.0 chưa đóng gói/đẩy.
-- **Lịch hẹn** (2026-12-28, chỉ phần Master): đặt lịch một lần/hằng ngày/theo thứ (**giờ của máy chạy Master**, người dùng yêu cầu 2026-12-28; máy này đang đặt UTC+8, không phải giờ Việt Nam) ở trang Giao việc, quản lý ở trang Lịch hẹn; code `apps/master/src/schedules.js` + `server.js` (`tickSchedules`, `handleDue`, `runSchedule`). Mỗi lịch một agent; agent chưa sẵn sàng thì chờ tối đa 15 phút (chỉnh được) rồi ghi bị lỡ, không chạy bù. **Mật khẩu của lịch lưu mã hóa trên Master** (người dùng chọn; khóa `data/schedule.key`), khác job giao ngay chỉ giữ trong bộ nhớ. Đã kiểm bằng agent giả, chưa chạy với app thật.
-- `npm test` có 141 test, đều qua (chạy khoảng 25 giây).
+- **Lịch hẹn** (2026-12-28, chỉ phần Master): đặt lịch một lần/hằng ngày/theo thứ (**giờ của máy chạy Master**, người dùng yêu cầu 2026-12-28; máy này đang đặt UTC+8, không phải giờ Việt Nam) ở trang Giao việc, quản lý ở trang Lịch hẹn; code `apps/master/src/modules/schedules/`. Mỗi lịch một agent; agent chưa sẵn sàng thì chờ tối đa 15 phút (chỉnh được) rồi ghi bị lỡ, không chạy bù. **Mật khẩu của lịch lưu mã hóa trên Master** (người dùng chọn; khóa `data/schedule.key`), khác job giao ngay chỉ giữ trong bộ nhớ. Đã kiểm bằng agent giả, chưa chạy với app thật.
+- **BE viết lại bằng NestJS + TypeORM + PostgreSQL** (2026-12-30, người dùng chọn; nhánh `nestjs-postgresql`): cấu trúc, quy tắc module/migration/khóa ở `docs/05-backend.md`, đọc trước khi sửa BE. API và agent không đổi. PostgreSQL 18 cài trên máy này (localhost), cấu hình ở `.env` (không commit). Database mới trống, agent `May_01` cũ phải enroll lại. Bước kế tiếp đã bàn: đăng nhập + phân quyền (phiên lưu trong PostgreSQL, không JWT; vai trò và giới hạn theo server/nhà cái chờ người dùng chốt), rồi VPS, rồi bot Telegram.
+- `npm test` có 151 test, đều qua (chạy khoảng 50 giây, cần PostgreSQL đang chạy và `TEST_DATABASE_URL` trong `.env`).
 - Master đăng nhập bằng **admin token** (không có tên đăng nhập); người dùng hay quên: nhắc là giá trị `ADMIN_TOKEN` trong lệnh chạy Master. Người dùng hay bảo "tắt"/"bật" = dừng/chạy lại Master (chế độ dev) (agent SRV-01 đã bị xóa cùng dữ liệu ngày 2026-12-23; chỉ bật agent nếu đã có).
 - Chưa đọc cấu hình RunningWin/PlayWin. Công cụ UI Automation (FlaUI hoặc agent-desktop) chưa chọn, xem `docs/03-quyet-dinh.md`.
 - Bước kế tiếp: khi có tài khoản PlayWin đúng, chạy thử và chỉnh nhận biết thành công trong `apps/agent/src/tasks/playwin-driver.js`; Viva88 còn chờ thấy thật câu lỗi sai mật khẩu/captcha (không tự thử sai mật khẩu trên tài khoản thật); giao diện mới chưa có người dùng thử thật (hỏi góp ý); tự cập nhật chưa thử trên server khác; đợt việc hiện chỉ giao cho một agent, chưa có thứ tự bắt buộc giữa các việc (chờ người dùng yêu cầu nếu cần); ngoài ra hỏi người dùng muốn làm gì; lộ trình ở `docs/04-lo-trinh.md` (bước 2 bỏ, bước 3–4 hoãn).
@@ -45,8 +46,10 @@ Nền tảng **Master – Agent** bằng Node.js để tự động hóa vận h
 
 ```bash
 npm install
-npm test                                      # test đầu-cuối, chạy trong ~25 giây
+npm test                                      # build BE rồi chạy test, ~50 giây, cần PostgreSQL + .env
 ADMIN_TOKEN=x PORT=8080 npm run master        # build giao diện rồi chạy Master, giao diện ở http://localhost:8080
+npm run build:server                          # chỉ build BE (apps/master/dist)
+npm run db:reset -- --yes                     # XÓA HẾT dữ liệu Master (phải tắt Master trước)
 npm run build:web                             # chỉ build giao diện (apps/master/web/dist)
 npm run dev:web                               # sửa giao diện có hot reload ở :5173, gọi API qua Master :8080
 OPSHUB_DEV_AUTOLOGIN=1 ADMIN_TOKEN=x PORT=8080 npm run master   # chế độ dev: mở trên chính máy Master là tự đăng nhập
@@ -55,18 +58,19 @@ npm run agent -- run
 npm run pack:agent                            # đóng gói agent thành zip + file .update (release/); địa chỉ Master lấy từ pack.config.json (không commit, mẫu: pack.config.example.json); --version x.y.z để thử, --note "..." ghi chú bản phát hành
 ```
 
-Yêu cầu Node.js >= 22.5 (Master dùng `node:sqlite`). Phụ thuộc ngoài: `ws`, `playwright-core` (agent, khóa bản 1.66.1, điều khiển PlayWin); giao diện (devDependencies của `apps/master/web`): `react`, `react-dom`, `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `lucide-react`. Hỏi người dùng trước khi thêm phụ thuộc mới.
+Yêu cầu Node.js >= 22.13 và PostgreSQL. Phụ thuộc ngoài: Master dùng `@nestjs/*` 12, `typeorm` 1, `pg`, `reflect-metadata`, `rxjs`, `typescript` 7 (dev); `ws`, `playwright-core` (agent, khóa bản 1.66.1, điều khiển PlayWin); giao diện (devDependencies của `apps/master/web`): `react`, `react-dom`, `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `lucide-react`. Hỏi người dùng trước khi thêm phụ thuộc mới.
 
 ## Cấu trúc
 
 ```
 packages/shared   giao thức, TASK_CATALOG (danh mục + kiểm tra tham số), ký/kiểm chữ ký Ed25519
-apps/master       src/server.js (API + WebSocket + điều phối job + phục vụ web/dist), src/db.js (SQLite)
+apps/master       src/ BE NestJS (TypeScript, build ra dist/): modules/ theo tính năng, database/migrations, xem docs/05-backend.md
 apps/master/web   giao diện React: src/pages (8 trang), src/components/ui (component tự viết), src/lib, src/hooks
 apps/agent        src/agent.js (kết nối, nhận job), src/state.js (hộp thư đi bền), src/tasks/ (handler whitelist),
                   src/start.js + src/lock.js (lệnh start của bản zip, khóa một agent/danh tính), src/updater.js (tự cập nhật), src/status.js (dòng trạng thái trên tiêu đề cửa sổ), src/health.js (tự kiểm sức khỏe máy, kiểm trước job), src/crash.js (ghi/báo lý do sập),
                   launcher/launcher.mjs (bộ giám sát của bản zip, chỉ dùng thư viện có sẵn của Node), pack/ (Run-Agent.bat, HUONG-DAN.txt)
 scripts/          pack-agent.js (đóng gói agent thành zip)
+test/helpers      tạo Master thử với database riêng cho từng test
 test/e2e.test.js  test đầu-cuối, dùng card mạng giả để chạy ổn định mọi hệ điều hành; test/update.test.js tự cập nhật
 ```
 
@@ -106,4 +110,5 @@ test/e2e.test.js  test đầu-cuối, dùng card mạng giả để chạy ổn 
 - `docs/02-kien-truc.md`: kiến trúc đầy đủ, module agent, mô hình dữ liệu, workflow 11:00, bảo mật.
 - `docs/03-quyet-dinh.md`: các quyết định mặc định đã chọn và câu hỏi còn mở.
 - `docs/04-lo-trinh.md`: lộ trình, cổng giữa các giai đoạn, việc tiếp theo.
+- `docs/05-backend.md`: cấu trúc và quy tắc BE.
 - `docs/NHAT-KY.md`: nhật ký các phiên làm việc.

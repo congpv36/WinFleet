@@ -2,9 +2,26 @@
   "name": "@opshub/master",
   "version": "0.1.0",
   "type": "module",
-  "main": "src/server.js",
+  "scripts": {
+    "build": "node scripts/clean.js && tsc -p tsconfig.json"
+  },
   "dependencies": {
+    "@nestjs/common": "^12.8.0",
+    "@nestjs/core": "^12.8.0",
+    "@nestjs/platform-express": "^12.8.0",
+    "@nestjs/typeorm": "^12.0.4",
     "@opshub/shared": "*",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "typeorm": "^1.1.4",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2"
   }
 }

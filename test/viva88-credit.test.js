@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createMaster } from '../apps/master/src/server.js';
+import { createMaster } from './helpers/master.js';
 import { createAgent } from '../apps/agent/src/agent.js';
 import { enroll } from '../apps/agent/src/enroll.js';
 import { viva88Credit } from '../apps/agent/src/tasks/viva88-credit.js';
@@ -190,7 +190,7 @@ test('đầu-cuối: Master giao, agent lấy credit; mật khẩu chỉ hiện 
   assert.equal(job.status, 'ok');
   assert.equal(job.result.creditRemaining, 1000);
   assert.ok(driver.calls.includes(`submit:${USER}:PASS`));
-  noPassword(master.db.prepare('SELECT * FROM jobs').all());
+  noPassword(await master.query('SELECT * FROM jobs'));
   noPassword((await api('/api/state')).body);
   assert.ok(!fs.readFileSync(path.join(dir, 'state.json'), 'utf8').includes(PASS));
 });

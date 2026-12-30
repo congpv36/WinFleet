@@ -59,7 +59,7 @@ Mô hình dữ liệu tối thiểu:
 | `wl_daily`, `target_weekly` | TK TO & WL VB 2026 | Super, ngày, tuần, WL, mục tiêu, mốc cảnh báo |
 | `workflow_run`, `job`, `alert`, `audit_log` | (chưa có) | ai/cái gì chạy lúc nào, kết quả, bằng chứng, người duyệt |
 
-Hiện code có các bảng: `meta`, `agents`, `enroll_tokens`, `jobs`, `audit` (SQLite). Chuyển dần dữ liệu: (1) Master chỉ đọc Google Sheet; (2) Master ghi DB và đồng bộ ngược ra Sheet; (3) DB là nguồn gốc, Sheet chỉ là bản xuất.
+Hiện code có các bảng: `meta`, `agents`, `enroll_tokens`, `jobs`, `audit`, `batches`, `workflows`, `schedules`, `releases` (PostgreSQL, xem `05-backend.md`). Chuyển dần dữ liệu: (1) Master chỉ đọc Google Sheet; (2) Master ghi DB và đồng bộ ngược ra Sheet; (3) DB là nguồn gốc, Sheet chỉ là bản xuất.
 
 ## Workflow mẫu 11:00 mỗi ngày
 
@@ -89,4 +89,4 @@ Giao diện hiện tại (trong code) mới có: danh sách agent, nút "Đọc 
 
 ## Công nghệ
 
-Đã chọn **Node.js** cho cả hai phía (khác với bản đề xuất ban đầu là .NET). Master: HTTP + `ws` + SQLite (`node:sqlite`) → sau này PostgreSQL. Giao diện: React + Vite + Tailwind (`apps/master/web`), Master phục vụ bản build. Lịch: sẽ thêm (Quartz/Hangfire tương đương trong Node, ví dụ `node-cron` hoặc bảng job tự viết). Web automation: Playwright. UI Automation Windows nếu cần: cân nhắc FlaUI qua tiến trình phụ hoặc công cụ tương đương.
+Đã chọn **Node.js** cho cả hai phía (khác với bản đề xuất ban đầu là .NET). Master: NestJS + `ws` + TypeORM + PostgreSQL (từ 2026-12-30, xem `05-backend.md`). Giao diện: React + Vite + Tailwind (`apps/master/web`), Master phục vụ bản build. Lịch: sẽ thêm (Quartz/Hangfire tương đương trong Node, ví dụ `node-cron` hoặc bảng job tự viết). Web automation: Playwright. UI Automation Windows nếu cần: cân nhắc FlaUI qua tiến trình phụ hoặc công cụ tương đương.

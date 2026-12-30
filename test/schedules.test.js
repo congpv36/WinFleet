@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createMaster } from '../apps/master/src/server.js';
-import { createSecretBox, nextRun, validateRule } from '../apps/master/src/schedules.js';
+import { nextRun, validateRule } from '../apps/master/dist/modules/schedules/schedule-rule.js';
+import { createSecretBox } from '../apps/master/dist/modules/schedules/secret-box.js';
+import { createMaster } from './helpers/master.js';
 import { createAgent } from '../apps/agent/src/agent.js';
 import { enroll } from '../apps/agent/src/enroll.js';
 
@@ -99,8 +100,10 @@ const create = async (agentId, extra = {}) => {
   return r.body;
 };
 const get = async (id) => (await api('/api/state')).body.schedules.find((s) => s.id === id);
-const setDue = (id, ts) => master.db.prepare('UPDATE schedules SET next_run_at = ? WHERE id = ?').run(ts, id);
-const batches = (id) => master.db.prepare('SELECT * FROM batches WHERE schedule_id = ?').all(id);
+const setDue = (id, ts) => master.query('UPDATE schedules SET next_run_at = $1 WHERE id = $2', [new Date(ts), id]);
+const setOnce = (id, ts) =>
+  master.query('UPDATE schedules SET rule = $1, next_run_at = $2 WHERE id = $3', [JSON.stringify({ kind: 'once', date: '2020-01-01', time: '10:00' }), new Date(ts), id]);
+const batches = (id) => master.query('SELECT * FROM batches WHERE schedule_id = $1', [id]);
 
 before(async () => {
   dataDir = mkdtemp('master');
@@ -156,10 +159,10 @@ test('đến giờ: giao đúng một lần, agent nhận mật khẩu, mật kh
   const s = await create(id);
   runs.length = 0;
   const due = Date.now() - 1000;
-  setDue(s.id, due);
+  await setDue(s.id, due);
   await waitFor(async () => (await get(s.id)).last?.jobs.ok === 1);
   await sleep(150);
-  assert.equal(batches(s.id).length, 1);
+  assert.equal((await batches(s.id)).length, 1);
   assert.equal(runs.length, 1);
   assert.equal(runs[0].password, PASS);
   const v = await get(s.id);
@@ -169,7 +172,7 @@ test('đến giờ: giao đúng một lần, agent nhận mật khẩu, mật kh
   const job = (await api('/api/state')).body.jobs.find((j) => j.scheduleId === s.id);
   assert.equal(job.batchName, 'Lịch thử');
   assert.ok(!JSON.stringify((await api('/api/state')).body).includes(PASS));
-  for (const t of ['schedules', 'jobs', 'audit', 'batches']) assert.ok(!JSON.stringify(master.db.prepare(`SELECT * FROM ${t}`).all()).includes(PASS), t);
+  for (const t of ['schedules', 'jobs', 'audit', 'batches']) assert.ok(!JSON.stringify(await master.query(`SELECT * FROM ${t}`)).includes(PASS), t);
 });
 
 test('lịch một lần: chạy xong thì tắt; thời điểm đã qua thì từ chối', async () => {
@@ -177,7 +180,7 @@ test('lịch một lần: chạy xong thì tắt; thời điểm đã qua thì t
   const past = await api('/api/schedules', 'POST', { name: 'x', agentId: id, rule: { kind: 'once', date: '2020-01-01', time: '10:00' }, steps: [step()] });
   assert.equal(past.body.error, 'schedule_past');
   const s = await create(id, { rule: { kind: 'once', date: '2099-01-01', time: '10:00' } });
-  master.db.prepare('UPDATE schedules SET rule = ?, next_run_at = ? WHERE id = ?').run(JSON.stringify({ kind: 'once', date: '2020-01-01', time: '10:00' }), Date.now(), s.id);
+  await setOnce(s.id, Date.now());
   await waitFor(async () => (await get(s.id)).last?.jobs.ok === 1);
   const v = await get(s.id);
   assert.equal(v.enabled, false);
@@ -188,15 +191,15 @@ test('lịch một lần: chạy xong thì tắt; thời điểm đã qua thì t
 test('agent offline: chờ trong hạn, nối lại thì giao', async () => {
   const a = await newAgent('SCH-3', { start: false });
   const s = await create(a.id);
-  setDue(s.id, Date.now() - 1000);
+  await setDue(s.id, Date.now() - 1000);
   await sleep(150);
   const v = await get(s.id);
   assert.equal(v.waiting, true);
   assert.equal(v.waitingFor, 'agent_offline');
-  assert.equal(batches(s.id).length, 0);
+  assert.equal((await batches(s.id)).length, 0);
   a.make();
   await waitFor(async () => (await get(s.id)).last?.jobs.ok === 1);
-  assert.equal(batches(s.id).length, 1);
+  assert.equal((await batches(s.id)).length, 1);
 });
 
 test('hai lịch cùng giờ cùng agent: lịch sau chờ lịch trước xong', async () => {
@@ -205,10 +208,7 @@ test('hai lịch cùng giờ cùng agent: lịch sau chờ lịch trước xong'
   const b = await create(id, { name: 'B' });
   taskMs = 200;
   const due = Date.now();
-  master.db.exec('BEGIN');
-  setDue(a.id, due - 2);
-  setDue(b.id, due - 1);
-  master.db.exec('COMMIT');
+  await master.query('UPDATE schedules SET next_run_at = CASE id WHEN $1::uuid THEN $2::timestamptz ELSE $4::timestamptz END WHERE id IN ($1::uuid, $3::uuid)', [a.id, new Date(due - 2), b.id, new Date(due - 1)]);
   await waitFor(async () => (await get(a.id)).last);
   assert.equal((await get(b.id)).waitingFor, 'agent_busy');
   await waitFor(async () => (await get(b.id)).last?.jobs.ok === 1);
@@ -219,7 +219,7 @@ test('quá thời gian chờ: ghi bị lỡ, không chạy bù, tính lần tớ
   const a = await newAgent('SCH-5', { start: false });
   const s = await create(a.id);
   const due = Date.now() - 16 * MIN;
-  setDue(s.id, due);
+  await setDue(s.id, due);
   const v = await waitFor(async () => {
     const x = await get(s.id);
     return x.last ? x : null;
@@ -227,7 +227,7 @@ test('quá thời gian chờ: ghi bị lỡ, không chạy bù, tính lần tớ
   assert.equal(v.last.state, 'missed');
   assert.equal(v.last.dueAt, due);
   assert.ok(v.nextRunAt > due);
-  assert.equal(batches(s.id).length, 0);
+  assert.equal((await batches(s.id)).length, 0);
   assert.ok((await api('/api/audit')).body.some((x) => x.action === 'schedule.missed' && x.detail.scheduleId === s.id));
 });
 
@@ -237,14 +237,11 @@ test('Master khởi động lại: lịch và mật khẩu còn, lượt trong h
   const old = await create(a.id, { name: 'Lỡ' });
   runs.length = 0;
   await master.stop();
-  const { openDb } = await import('../apps/master/src/db.js');
-  const db = openDb(dataDir);
-  db.prepare('UPDATE schedules SET next_run_at = ? WHERE id = ?').run(Date.now() - 5 * MIN, s.id);
-  db.prepare('UPDATE schedules SET next_run_at = ? WHERE id = ?').run(Date.now() - 30 * MIN, old.id);
-  db.close();
+  await setDue(s.id, Date.now() - 5 * MIN);
+  await setDue(old.id, Date.now() - 30 * MIN);
   await startMaster();
   await waitFor(async () => (await get(s.id)).last?.jobs.ok === 1);
-  assert.equal(batches(s.id).length, 1);
+  assert.equal((await batches(s.id)).length, 1);
   assert.equal(runs[0].password, PASS);
   const m = await waitFor(async () => {
     const x = await get(old.id);
@@ -259,15 +256,15 @@ test('khởi động lại sau khi đổi múi giờ: tính lại lịch, lịch
   const daily = await create(a.id);
   const once = await create(a.id, { rule: { kind: 'once', date: '2099-01-01', time: '10:00' } });
   const right = daily.nextRunAt;
-  setDue(daily.id, right + 60 * MIN);
-  master.db.prepare('UPDATE schedules SET rule = ?, next_run_at = ? WHERE id = ?').run(JSON.stringify({ kind: 'once', date: '2020-01-01', time: '10:00' }), Date.now() + 60 * MIN, once.id);
+  await setDue(daily.id, right + 60 * MIN);
+  await setOnce(once.id, Date.now() + 60 * MIN);
   await master.stop();
   await startMaster();
   assert.equal((await get(daily.id)).nextRunAt, right);
   const o = await get(once.id);
   assert.equal(o.enabled, false);
   assert.equal(o.last.reason, 'clock_changed');
-  assert.equal(batches(once.id).length, 0);
+  assert.equal((await batches(once.id)).length, 0);
   const { clock } = (await api('/api/state')).body;
   assert.equal(clock.offsetMin, -new Date().getTimezoneOffset());
 });
@@ -321,8 +318,8 @@ test('thu hồi agent: lịch tự dừng; không tạo được lịch cho agen
 test('mất khóa giải mã: lịch tự dừng, không giao việc thiếu mật khẩu', async () => {
   const { id } = await newAgent('SCH-10');
   const s = await create(id);
-  master.db.prepare('UPDATE schedules SET secrets = ? WHERE id = ?').run(Buffer.alloc(40).toString('base64'), s.id);
-  setDue(s.id, Date.now());
+  await master.query('UPDATE schedules SET secrets = $1 WHERE id = $2', [Buffer.alloc(40).toString('base64'), s.id]);
+  await setDue(s.id, Date.now());
   await waitFor(async () => (await get(s.id)).pauseReason === 'secret_unreadable');
-  assert.equal(batches(s.id).length, 0);
+  assert.equal((await batches(s.id)).length, 0);
 });

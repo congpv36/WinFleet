@@ -4,7 +4,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createMaster } from '../apps/master/src/server.js';
+import { createMaster } from './helpers/master.js';
 import { acquireLock } from '../apps/agent/src/lock.js';
 import { ensureEnrolled, expandEnv, loadConfig, applyMachineConfig, MAX_ENROLL_TRIES } from '../apps/agent/src/start.js';
 import { closeHint } from '../apps/agent/src/agent.js';

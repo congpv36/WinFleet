@@ -33,8 +33,24 @@ Mọi mục dưới đây có test tự động (`npm test`, 11 test) hoặc đ�
 
 ## Yêu cầu
 
-- Node.js **22.5 trở lên** (Master dùng `node:sqlite` có sẵn, không cần cài thêm).
+- Node.js **22.13 trở lên**.
+- **PostgreSQL** (đã chạy với bản 18) trên máy Master, xem "Chuẩn bị PostgreSQL".
 - Agent cần Node.js, thư viện `ws` và `playwright-core` (điều khiển PlayWin; không tải trình duyệt nào).
+
+## Chuẩn bị PostgreSQL
+
+Máy chạy Master hiện tại đã cài sẵn và có file `.env`; mục này dành cho máy mới. Chạy bằng `psql` với tài khoản `postgres`:
+
+```sql
+CREATE ROLE winfleet LOGIN PASSWORD 'MAT_KHAU';
+CREATE DATABASE winfleet OWNER winfleet TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER builtin BUILTIN_LOCALE 'C.UTF-8' LOCALE 'C';
+-- chỉ cần khi chạy npm test:
+CREATE ROLE winfleet_test LOGIN CREATEDB PASSWORD 'MAT_KHAU';
+CREATE DATABASE winfleet_test OWNER winfleet_test;
+```
+
+Chép `.env.example` thành `.env` (không commit) rồi điền `DATABASE_URL`, `TEST_DATABASE_URL`; có thể đặt luôn `ADMIN_TOKEN`, `PORT` ở đó. Bảng tự tạo khi Master khởi động.
+Xóa sạch dữ liệu để làm lại từ đầu: tắt Master rồi `npm run db:reset -- --yes`.
 
 ## Chạy thử trên một máy
 
@@ -225,7 +241,7 @@ Không tự cập nhật: agent chạy bằng `npm run agent -- run` (giao diệ
 
 ```
 packages/shared   giao thức, danh mục tác vụ + kiểm tra tham số, ký/kiểm chữ ký
-apps/master       API + WebSocket + SQLite (src/), giao diện React (web/)
+apps/master       BE NestJS + TypeORM + PostgreSQL (src/, xem docs/05-backend.md), giao diện React (web/)
 apps/agent        kết nối, nhận job, chạy tác vụ whitelist, hộp thư đi bền; lệnh start/khóa (src/start.js, src/lock.js);
                   tự cập nhật (src/updater.js); bộ giám sát của bản zip (launcher/launcher.mjs); mẫu gói (pack/)
 scripts/          pack-agent.js: đóng gói agent thành zip
@@ -276,7 +292,7 @@ Cần làm trước khi dùng thật:
 - **TLS:** đang chạy HTTP/WS thường. Đặt sau reverse proxy có TLS (Caddy/nginx) và dùng `wss://`, vì secret agent đi qua đường này. Sau đó nâng lên mTLS.
 - **Secret agent** đang lưu dạng chữ trơn trong `agent.json`. Về sau dùng DPAPI của Windows.
 - **Admin token** là một token chung, chưa có tài khoản, vai trò, 2FA; chưa giới hạn tốc độ thử enroll/đăng nhập.
-- **SQLite** đủ cho thử nghiệm; chuyển PostgreSQL khi lên sản xuất (mọi truy cập DB nằm trong `apps/master/src`).
+- **PostgreSQL** là nơi lưu dữ liệu của Master (từ 2026-12-30, thay SQLite).
 - Chưa có **lịch chạy/workflow/canary tự động**, chưa có Telegram. Tự cập nhật agent ký bằng khóa của Master (chưa có khóa phát hành riêng).
 - Tác vụ hết thời gian chỉ được báo `fail`; tiến trình tác vụ không bị hủy cưỡng bức.
 

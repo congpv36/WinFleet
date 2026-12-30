@@ -40,7 +40,7 @@ Các con số (ngưỡng, thời gian, cấu hình máy) là **ước lượng k
 | Người duyệt | Quản lý chính + 1 người dự phòng; Emergency Lock cần 2 người khác nhau; lệnh duyệt hết hạn sau 15 phút | Tổ chức có quy định phê duyệt riêng |
 | Mã SRS và lịch chuẩn | Lấy bảng 14 đầu mục (sheet TASK) làm chuẩn: 2Fastbet = SRS-10, Test = SRS-12. Lịch: 11:00 (MAC, tài khoản), 11:30 (quét rủi ro), 12:10 (thống kê WL) | Quản lý xác nhận lịch khác |
 | Giao thức/an toàn | Agent nối ra, job ký Ed25519, whitelist tác vụ, store-and-forward, định danh UUID (đã hiện thực ở giai đoạn 0) | |
-| Lưu trữ giai đoạn đầu | SQLite (`node:sqlite`), mọi truy cập DB nằm trong `apps/master/src` để sau chuyển PostgreSQL | Khi lên sản xuất |
+| Backend và lưu trữ | NestJS + TypeORM + PostgreSQL (2026-12-30, người dùng chọn; thay SQLite), chia module, một ứng dụng. Đăng nhập sau này dùng phiên lưu trong PostgreSQL, không dùng JWT | Khi cần nhiều Master chạy song song |
 
 ## Câu hỏi còn mở (cần người dùng cung cấp)
 

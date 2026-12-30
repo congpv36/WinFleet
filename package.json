@@ -10,15 +10,18 @@
     "apps/master/web"
   ],
   "engines": {
-    "node": ">=22.5"
+    "node": ">=22.13"
   },
   "scripts": {
-    "master": "node --disable-warning=ExperimentalWarning apps/master/src/index.js",
-    "premaster": "npm run build:web",
+    "master": "node --env-file-if-exists=.env apps/master/dist/main.js",
+    "premaster": "npm run build:web && npm run build:server",
+    "build:server": "npm run build -w @opshub/master",
+    "db:reset": "npm run build:server && node --env-file-if-exists=.env apps/master/dist/reset.js",
     "build:web": "npm run build -w @opshub/master-web",
     "dev:web": "npm run dev -w @opshub/master-web",
     "agent": "node apps/agent/src/index.js",
-    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\"",
+    "pretest": "npm run build:server && node test/helpers/clean.js",
+    "test": "node --test \"test/**/*.test.js\"",
     "pack:agent": "node scripts/pack-agent.js"
   },
   "dependencies": {

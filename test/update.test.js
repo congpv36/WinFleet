@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createMaster } from '../apps/master/src/server.js';
+import { createMaster } from './helpers/master.js';
 import { createAgent } from '../apps/agent/src/agent.js';
 import { enroll } from '../apps/agent/src/enroll.js';
 import { createUpdater } from '../apps/agent/src/updater.js';
@@ -145,12 +145,12 @@ test('tải bản phát hành lên: sai định dạng bị từ chối; đúng 
   const zip = buf.subarray(buf.indexOf(10) + 1);
   assert.equal(r.body.sha256, crypto.createHash('sha256').update(zip).digest('hex'));
   assert.equal(r.body.size, zip.length);
-  const row = master.db.prepare('SELECT * FROM releases WHERE version = ?').get('1.0.0');
+  const row = (await master.query('SELECT * FROM releases WHERE version = $1', ['1.0.0']))[0];
   const pub = (await api('/api/state')).body;
   assert.ok(Array.isArray(pub.releases) && pub.releases.some((x) => x.version === '1.0.0'));
   const { id, dir } = await newAgent('UPD-KY', { version: '0.9.0', updater: null });
   const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'agent.json'), 'utf8'));
-  assert.equal(verifyRelease(JSON.parse(row.manifest), row.sig, cfg.masterPublicKey), true);
+  assert.equal(verifyRelease(row.manifest, row.sig, cfg.masterPublicKey), true);
   assert.ok(id);
 
   assert.equal((await upload(fakeUpdate('1.0.0'))).status, 409, 'trùng phiên bản');
@@ -258,20 +258,20 @@ test('ghi chú bản phát hành và tự dọn bản cũ: giữ N bản mới n
     assert.equal(r2.body.note, 'Sửa lỗi A\ndòng 2', 'ưu tiên ?note=, bỏ ký tự điều khiển, giữ xuống dòng');
     const { body: tok } = await req('/api/enroll-tokens', { method: 'POST', body: { label: 'KEEP' } });
     const keep = await enroll({ masterUrl: b, token: tok.token, name: 'KEEP', dir: mkdtemp('agent') });
-    m.db.prepare('UPDATE agents SET version = ? WHERE id = ?').run('1.0.0', keep.agentId);
+    await m.query('UPDATE agents SET version = $1 WHERE id = $2', ['1.0.0', keep.agentId]);
     const { body: tok2 } = await req('/api/enroll-tokens', { method: 'POST', body: { label: 'TARGET' } });
     const tgt = await enroll({ masterUrl: b, token: tok2.token, name: 'TARGET', dir: mkdtemp('agent') });
-    m.db.prepare("UPDATE agents SET version = '0.9.0', target_version = '1.1.0', update_state = 'failed' WHERE id = ?").run(tgt.agentId);
+    await m.query("UPDATE agents SET version = '0.9.0', target_version = '1.1.0', update_state = 'failed' WHERE id = $1", [tgt.agentId]);
 
     const r3 = await req('/api/releases?note=', { raw: fakeUpdate('1.2.0', { note: 'bị ghi đè' }) });
     assert.equal(r3.body.note, '', 'ô ghi chú để trống trên giao diện thì không có ghi chú');
     assert.deepEqual(r3.body.pruned, []);
     assert.deepEqual(await versions(), ['1.0.0', '1.1.0', '1.2.0']);
 
-    m.db.prepare("UPDATE agents SET update_state = 'done', version = '1.1.0' WHERE id = ?").run(tgt.agentId);
+    await m.query("UPDATE agents SET update_state = 'done', version = '1.1.0' WHERE id = $1", [tgt.agentId]);
     const r4 = await req('/api/releases', { raw: fakeUpdate('1.3.0') });
     assert.deepEqual(r4.body.pruned, [], 'TARGET đang chạy 1.1.0 nên vẫn giữ');
-    m.db.prepare("UPDATE agents SET version = '1.3.0' WHERE id = ?").run(tgt.agentId);
+    await m.query("UPDATE agents SET version = '1.3.0' WHERE id = $1", [tgt.agentId]);
     assert.equal((await req(`/api/agents/${keep.agentId}/revoke`, { method: 'POST' })).status, 200);
     const r5 = await req('/api/releases', { raw: fakeUpdate('1.4.0') });
     assert.deepEqual(r5.body.pruned.sort(compareVersions), ['1.0.0', '1.1.0', '1.2.0']);

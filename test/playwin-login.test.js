@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createMaster } from '../apps/master/src/server.js';
+import { createMaster } from './helpers/master.js';
 import { createAgent } from '../apps/agent/src/agent.js';
 import { enroll } from '../apps/agent/src/enroll.js';
 import { playwinLogin } from '../apps/agent/src/tasks/playwin-login.js';
@@ -225,8 +225,8 @@ test('đầu-cuối: agent đăng nhập được, Master chỉ lưu và hiển 
   assert.ok(driver.calls.includes(`submit:${USER}:PASS`), 'agent phải nhận đúng mật khẩu thật');
 
   noPassword((await api('/api/state')).body);
-  noPassword(master.db.prepare('SELECT * FROM jobs').all());
-  noPassword(master.db.prepare('SELECT * FROM audit').all());
+  noPassword(await master.query('SELECT * FROM jobs'));
+  noPassword(await master.query('SELECT * FROM audit'));
   assert.ok(!fs.readFileSync(path.join(dir, 'state.json'), 'utf8').includes(PASS));
 });
 
