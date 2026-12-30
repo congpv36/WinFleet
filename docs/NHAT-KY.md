@@ -3,6 +3,15 @@
 Thêm mục mới **ở đầu** file sau mỗi phiên: làm gì, kết quả, quyết định mới, việc dở dang.
 
 
+## 2026-12-30: Google Sheets data sources (step 1)
+
+- The customer wants PlayWin settings applied from a planned Google Sheet. Chosen approach: the Master reads the sheet, keeps a copy, a person approves it, then agents apply it. Agents never read the sheet. Work goes step by step; step 1 is the connection only.
+- Added the **Data sources** page, the `sources` module, the `data_sources` table and the approved dependency `@googleapis/sheets`. Setup and behavior in `06-google-sheets.md`. Branch `google-sheet-source`.
+- Checked with a fake Google (tests and headless Edge). The real Google endpoint was only reached with a fake key, which it rejected as expected.
+- **Not verified:** reading a real sheet; needs a service account key from the user.
+- Open questions for the customer: meaning of `9/1/2025`, `800Đ No bet`, `x` in "Don't Bet when Game Commission", `x 10` in "Credit member", and whether sharing outside the organization is allowed.
+- `npm install -w @opshub/master` crashes in npm 11.21 with the nested workspace; edit `package.json` and run `npm install` at the root instead.
+
 ## 2026-12-30: backend auto restart
 
 - Added `npm run dev:server` (`apps/master/scripts/dev.js`), built on `tsc --watch` and `node --watch`; no new dependency. Details in `05-backend.md`, "Development mode".

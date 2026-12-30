@@ -7,6 +7,7 @@ export const PERMISSIONS = [
   'releases.manage',
   'audit.view',
   'users.manage',
+  'sources.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 

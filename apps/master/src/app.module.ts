@@ -12,6 +12,7 @@ import { GatewayModule } from './modules/gateway/gateway.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { ReleasesModule } from './modules/releases/releases.module.js';
 import { SchedulesModule } from './modules/schedules/schedules.module.js';
+import { SourcesModule } from './modules/sources/sources.module.js';
 import { StateModule } from './modules/state/state.module.js';
 import { SystemModule } from './modules/system/system.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -34,6 +35,7 @@ export class AppModule {
         WorkflowsModule,
         SchedulesModule,
         ReleasesModule,
+        SourcesModule,
         GatewayModule,
         StateModule,
         SystemModule,

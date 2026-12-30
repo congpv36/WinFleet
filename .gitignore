@@ -27,6 +27,7 @@ release/
 *.zip
 
 pack.config.json
+*service-account*.json
 .env
 .env.*
 !.env.example

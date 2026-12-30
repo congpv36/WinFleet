@@ -31,6 +31,7 @@ modules/
   workflows/   mẫu công việc, giao đợt
   schedules/   lịch hẹn, mã hóa mật khẩu
   releases/    bản cập nhật agent
+  sources/     Google Sheets data sources, see 06-google-sheets.md
   keys/ audit/ state/ system/
 ```
 

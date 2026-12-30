@@ -18,6 +18,7 @@ export interface MasterOptions {
   devAutoLogin?: boolean;
   cookieSecure?: boolean;
   trustProxy?: boolean;
+  googleFetch?: typeof fetch;
   log?: Log;
 }
 
@@ -36,6 +37,7 @@ export class MasterConfig {
   readonly devAutoLogin: boolean;
   readonly cookieSecure: boolean;
   readonly trustProxy: boolean;
+  readonly googleFetch: typeof fetch | undefined;
   readonly log: Log;
   readonly startedAt = Date.now();
 
@@ -55,6 +57,7 @@ export class MasterConfig {
     this.devAutoLogin = o.devAutoLogin === true;
     this.cookieSecure = o.cookieSecure === true;
     this.trustProxy = o.trustProxy === true;
+    this.googleFetch = o.googleFetch;
     this.log = o.log ?? ((...a) => console.log(new Date().toISOString(), ...a));
   }
 }

@@ -194,6 +194,7 @@ const ROUTES = {
     'POST /api/releases', 'PUT /api/releases/:version/note', 'POST /api/releases/:version/rollout', 'DELETE /api/releases/:version',
     'POST /api/agents/:id/update/cancel', 'POST /api/agents/:id/update/retry',
     'GET /api/users', 'POST /api/users', 'PUT /api/users/:id', 'POST /api/users/:id/reset-password',
+    'GET /api/sources', 'GET /api/sources/:id', 'POST /api/sources/inspect', 'POST /api/sources', 'POST /api/sources/:id/sync', 'DELETE /api/sources/:id',
   ],
 };
 

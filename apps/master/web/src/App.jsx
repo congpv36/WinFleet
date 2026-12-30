@@ -19,6 +19,7 @@ import { LoginPage } from './pages/LoginPage.jsx';
 import { OverviewPage } from './pages/OverviewPage.jsx';
 import { SchedulesPage } from './pages/SchedulesPage.jsx';
 import { SettingsPage } from './pages/SettingsPage.jsx';
+import { SourcesPage } from './pages/SourcesPage.jsx';
 import { UpdatesPage } from './pages/UpdatesPage.jsx';
 import { UsersPage } from './pages/UsersPage.jsx';
 
@@ -80,6 +81,9 @@ function Shell({ theme, themeMode, setThemeMode, toggleTheme }) {
       break;
     case '/updates':
       page = <UpdatesPage {...props} />;
+      break;
+    case '/sources':
+      page = <SourcesPage />;
       break;
     case '/audit':
       page = <AuditPage {...props} />;

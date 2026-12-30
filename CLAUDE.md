@@ -38,7 +38,8 @@ Nền tảng **Master – Agent** bằng Node.js để tự động hóa vận h
 - **Lịch hẹn** (2026-12-28, chỉ phần Master): đặt lịch một lần/hằng ngày/theo thứ (**giờ của máy chạy Master**, người dùng yêu cầu 2026-12-28; máy này đang đặt UTC+8, không phải giờ Việt Nam) ở trang Giao việc, quản lý ở trang Lịch hẹn; code `apps/master/src/modules/schedules/`. Mỗi lịch một agent; agent chưa sẵn sàng thì chờ tối đa 15 phút (chỉnh được) rồi ghi bị lỡ, không chạy bù. **Mật khẩu của lịch lưu mã hóa trên Master** (người dùng chọn; khóa `data/schedule.key`), khác job giao ngay chỉ giữ trong bộ nhớ. Đã kiểm bằng agent giả, chưa chạy với app thật.
 - **BE viết lại bằng NestJS + TypeORM + PostgreSQL** (2026-12-30, người dùng chọn; nhánh `nestjs-postgresql`): cấu trúc, quy tắc module/migration/khóa ở `docs/05-backend.md`, đọc trước khi sửa BE. API và agent không đổi. PostgreSQL 18 cài trên máy này (localhost), cấu hình ở `.env` (không commit). Database mới trống, agent `May_01` cũ phải enroll lại. Bước kế tiếp đã bàn: VPS + HTTPS, rồi bot Telegram.
 - **Đăng nhập và phân quyền** (2026-12-30, nhánh `dang-nhap-phan-quyen`): bỏ `ADMIN_TOKEN`; tài khoản + mật khẩu, 3 vai trò `admin`/`operator`/`viewer`, trang Người dùng. Người dùng chưa cần xác thực 2 lớp và chưa giới hạn theo server. API mới phải khai báo quyền và thêm vào `ROUTES` trong `test/auth.test.js`; giao diện ẩn nút bằng `useAuth().can(...)`. Chi tiết ở `docs/05-backend.md`.
-- `npm test` có 170 test, đều qua (chạy khoảng 60 giây, cần PostgreSQL đang chạy và `TEST_DATABASE_URL` trong `.env`).
+- **Google Sheets data sources** (2026-12-30, branch `google-sheet-source`): step 1 of applying PlayWin settings from the customer's sheet. Page "Nguồn dữ liệu", module `sources`, setup in `docs/06-google-sheets.md`. Not yet tested with a real sheet (waiting for the service account key). Next: new sheet template, validation and approval, then reading and writing settings in PlayWin.
+- `npm test` có 176 test, đều qua (chạy khoảng 60 giây, cần PostgreSQL đang chạy và `TEST_DATABASE_URL` trong `.env`).
 - Đăng nhập Master bằng tên + mật khẩu; quên mật khẩu quản trị thì `npm run user:reset -- <tên>` trên máy Master. Người dùng hay bảo "tắt"/"bật" = dừng/chạy lại Master (chế độ dev) (agent SRV-01 đã bị xóa cùng dữ liệu ngày 2026-12-23; chỉ bật agent nếu đã có).
 - Chưa đọc cấu hình RunningWin/PlayWin. Công cụ UI Automation (FlaUI hoặc agent-desktop) chưa chọn, xem `docs/03-quyet-dinh.md`.
 - Bước kế tiếp: khi có tài khoản PlayWin đúng, chạy thử và chỉnh nhận biết thành công trong `apps/agent/src/tasks/playwin-driver.js`; Viva88 còn chờ thấy thật câu lỗi sai mật khẩu/captcha (không tự thử sai mật khẩu trên tài khoản thật); giao diện mới chưa có người dùng thử thật (hỏi góp ý); tự cập nhật chưa thử trên server khác; đợt việc hiện chỉ giao cho một agent, chưa có thứ tự bắt buộc giữa các việc (chờ người dùng yêu cầu nếu cần); ngoài ra hỏi người dùng muốn làm gì; lộ trình ở `docs/04-lo-trinh.md` (bước 2 bỏ, bước 3–4 hoãn).
@@ -61,14 +62,14 @@ npm run agent -- run
 npm run pack:agent                            # đóng gói agent thành zip + file .update (release/); địa chỉ Master lấy từ pack.config.json (không commit, mẫu: pack.config.example.json); --version x.y.z để thử, --note "..." ghi chú bản phát hành
 ```
 
-Yêu cầu Node.js >= 24.7 và PostgreSQL. Phụ thuộc ngoài: Master dùng `@nestjs/*` 12, `typeorm` 1, `pg`, `reflect-metadata`, `rxjs`, `typescript` 7 (dev); `ws`, `playwright-core` (agent, khóa bản 1.66.1, điều khiển PlayWin); giao diện (devDependencies của `apps/master/web`): `react`, `react-dom`, `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `lucide-react`. Hỏi người dùng trước khi thêm phụ thuộc mới.
+Yêu cầu Node.js >= 24.7 và PostgreSQL. Phụ thuộc ngoài: Master dùng `@googleapis/sheets`, `@nestjs/*` 12, `typeorm` 1, `pg`, `reflect-metadata`, `rxjs`, `typescript` 7 (dev); `ws`, `playwright-core` (agent, khóa bản 1.66.1, điều khiển PlayWin); giao diện (devDependencies của `apps/master/web`): `react`, `react-dom`, `vite`, `@vitejs/plugin-react`, `tailwindcss`, `@tailwindcss/vite`, `lucide-react`. Hỏi người dùng trước khi thêm phụ thuộc mới.
 
 ## Cấu trúc
 
 ```
 packages/shared   giao thức, TASK_CATALOG (danh mục + kiểm tra tham số), ký/kiểm chữ ký Ed25519
 apps/master       src/ BE NestJS (TypeScript, build ra dist/): modules/ theo tính năng, database/migrations, xem docs/05-backend.md
-apps/master/web   giao diện React: src/pages (9 trang), src/components/ui (component tự viết), src/lib, src/hooks
+apps/master/web   giao diện React: src/pages (10 trang), src/components/ui (component tự viết), src/lib, src/hooks
 apps/agent        src/agent.js (kết nối, nhận job), src/state.js (hộp thư đi bền), src/tasks/ (handler whitelist),
                   src/start.js + src/lock.js (lệnh start của bản zip, khóa một agent/danh tính), src/updater.js (tự cập nhật), src/status.js (dòng trạng thái trên tiêu đề cửa sổ), src/health.js (tự kiểm sức khỏe máy, kiểm trước job), src/crash.js (ghi/báo lý do sập),
                   launcher/launcher.mjs (bộ giám sát của bản zip, chỉ dùng thư viện có sẵn của Node), pack/ (Run-Agent.bat, HUONG-DAN.txt)
@@ -115,4 +116,5 @@ test/e2e.test.js  test đầu-cuối, dùng card mạng giả để chạy ổn 
 - `docs/03-quyet-dinh.md`: các quyết định mặc định đã chọn và câu hỏi còn mở.
 - `docs/04-lo-trinh.md`: lộ trình, cổng giữa các giai đoạn, việc tiếp theo.
 - `docs/05-backend.md`: cấu trúc và quy tắc BE.
+- `docs/06-google-sheets.md`: Google Sheets setup and behavior.
 - `docs/NHAT-KY.md`: nhật ký các phiên làm việc.

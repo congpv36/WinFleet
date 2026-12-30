@@ -1,4 +1,4 @@
-import { Activity, CalendarClock, ClipboardList, Download, History, LayoutDashboard, LogOut, Moon, Send, Server, Settings, Sun, UserRound, Users, X } from 'lucide-react';
+import { Activity, CalendarClock, ClipboardList, Download, FileSpreadsheet, History, LayoutDashboard, LogOut, Moon, Send, Server, Settings, Sun, UserRound, Users, X } from 'lucide-react';
 import { cx } from '../../lib/cx.js';
 import { useI18n } from '../../i18n/index.jsx';
 import { LanguageSwitch } from './LanguageSwitch.jsx';
@@ -10,6 +10,7 @@ export const NAV = [
   { path: '/schedules', key: 'nav.schedules', icon: CalendarClock },
   { path: '/jobs', key: 'nav.jobs', icon: History },
   { path: '/updates', key: 'nav.updates', icon: Download, permission: 'releases.manage' },
+  { path: '/sources', key: 'nav.sources', icon: FileSpreadsheet, permission: 'sources.manage' },
   { path: '/audit', key: 'nav.audit', icon: ClipboardList, permission: 'audit.view' },
   { path: '/users', key: 'nav.users', icon: Users, permission: 'users.manage' },
   { path: '/settings', key: 'nav.settings', icon: Settings },
