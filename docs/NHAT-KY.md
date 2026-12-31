@@ -10,8 +10,10 @@ Thêm mục mới **ở đầu** file sau mỗi phiên: làm gì, kết quả, q
 - If SpeedWin is already signed in the job quits it too, even if someone is using it (user's decision). The result does not claim the job's account.
 - Checked with a fake SpeedWin on real Electron: closed, wrong password, open at the sign-in screen. Closed → sign in → quit also ran on the real app through the Master.
 - Added `app.speedwin_public.login_quit` for SpeedWin (1.5.9), built from the same `createLoginQuitTask`. Its bundle has the same control port, sign-in and quit code as SpeedWin-Internal. Attaching to a signed-in SpeedWin and quitting ran on the real app.
-- Added `app.playwin_public.login_quit`; it ran on the real PlayWin (closed → sign in → quit). The same task for PlayWin-Internal was added and then removed at the user's request. The installed PlayWin (1.6.5) has no control port, so an already open PlayWin gives `needs_human` until a build with the port is installed.
+- Added `app.playwin_public.login_quit`; it ran on the real PlayWin (closed → sign in → quit). The same task for PlayWin-Internal was added and then removed at the user's request. PlayWin 1.6.5 has no control port, so an already open app gave `needs_human`; 1.6.6 has it, and quitting an already signed-in app ran for real.
 - Agents page: the amber "2 PlayWin copies" badge is now one plain line per edition (the user took it for an error).
+- PlayWin-Internal is no longer located, reported or shown (user's request). All PlayWin tasks use PlayWin only, with one setting `playwinExe`.
+- Removed the Capabilities column from the Agents page (user's request). Agents still report capabilities; the Master needs them to check jobs.
 - The dispatch page now offers only `app.playwin_public.login_quit` (`DISPATCH_TASKS`, user's request). The other tasks keep their code and still run from the API, old templates and schedules.
 
 ## 2026-12-31: attach to a running PlayWin and read its settings

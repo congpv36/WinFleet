@@ -41,6 +41,5 @@ Lưu ý
   "playwinExe": "D:\\PlayWin\\PlayWin.exe"   (nhớ dấu phẩy giữa các dòng, \\ thay cho \).
 - SpeedWin-Internal: agent tự tìm; ép đường dẫn thì thêm "speedwinExe": "D:\\SpeedWin-Internal\\SpeedWin-Internal.exe".
 - SpeedWin: agent tự tìm; ép đường dẫn thì thêm "speedwinPublicExe": "D:\\SpeedWin\\SpeedWin.exe".
-- Việc "PlayWin: đăng nhập rồi thoát": ép đường dẫn bằng "playwinPublicExe".
 - RunningWin2: agent tự tìm; ép đường dẫn thì thêm "runningwin2Exe": "D:\\RunningWin2\\AppLauncher.exe".
   Đóng RunningWin2 trước khi giao việc này, nếu đang mở thì việc trả "cần người".

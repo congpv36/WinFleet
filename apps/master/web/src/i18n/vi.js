@@ -246,7 +246,6 @@ export const vi = {
     colMachine: 'Máy',
     colStatus: 'Trạng thái',
     colLastSeen: 'Lần cuối thấy',
-    colCaps: 'Năng lực',
     colActions: 'Thao tác',
     dispatch: 'Giao việc',
     more: 'Thao tác khác với {name}',

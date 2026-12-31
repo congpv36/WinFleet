@@ -55,7 +55,7 @@ function driver({ running = true, endpoint = 'http://127.0.0.1:1', ready = 'sign
     attach: async () => (calls.push('attach'), app),
   };
 }
-const run = (d) => playwinSettingsRead.run({ username: USER, password: PASS }, { playwinDriver: d, playwinExe: 'C:\\gia\\PlayWin-Internal.exe' });
+const run = (d) => playwinSettingsRead.run({ username: USER, password: PASS }, { playwinDriver: d, playwinExe: 'C:\\gia\\PlayWin.exe' });
 
 test('task is registered on both sides and hides the password', () => {
   assert.ok(TASK_CATALOG[TYPE]);

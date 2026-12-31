@@ -104,24 +104,21 @@ test('wrong password or a broken quit button: fail', async () => {
 });
 
 test('PlayWin: own task and driver, lock shared with the other PlayWin tasks', async () => {
-  for (const [task, id, name] of [
-    [playwinPublicLoginQuit, 'playwinPublic', 'PlayWin'],
-  ]) {
-    assert.ok(TASK_CATALOG[task.type], task.type);
-    assert.equal(builtinTasks[task.type], task);
-    assert.equal(splitSecretParams(task.type, { username: USER, password: PASS }).publicParams.password, '***');
-    assert.equal(task.app, playwinLogin.app);
+  const task = playwinPublicLoginQuit;
+  assert.ok(TASK_CATALOG[task.type]);
+  assert.equal(builtinTasks[task.type], task);
+  assert.equal(splitSecretParams(task.type, { username: USER, password: PASS }).publicParams.password, '***');
+  assert.equal(task.app, playwinLogin.app);
 
-    const d = driver();
-    const ok = await task.run({ username: USER, password: PASS }, { [`${id}Driver`]: d, [`${id}Exe`]: `C:\\gia\\${name}.exe`, exitTimeoutMs: 20, exitPollMs: 5 });
-    assert.equal(ok.status, 'ok');
-    assert.equal(ok.data.appClosed, true);
+  const playwinExe = 'C:\\gia\\PlayWin.exe';
+  const ok = await task.run({ username: USER, password: PASS }, { playwinDriver: driver(), playwinExe, exitTimeoutMs: 20, exitPollMs: 5 });
+  assert.equal(ok.status, 'ok');
+  assert.equal(ok.data.appClosed, true);
 
-    const old = driver({ running: true });
-    old.find = async () => ({ running: true, endpoint: null });
-    const r = await task.run({ username: USER, password: PASS }, { [`${id}Driver`]: old, [`${id}Exe`]: `C:\\gia\\${name}.exe` });
-    assert.equal(r.status, 'needs_human');
-    assert.ok(r.error.startsWith(`${name} đang mở nhưng không có cổng điều khiển`));
-    assert.deepEqual(old.calls, []);
-  }
+  const old = driver({ running: true });
+  old.find = async () => ({ running: true, endpoint: null });
+  const r = await task.run({ username: USER, password: PASS }, { playwinDriver: old, playwinExe });
+  assert.equal(r.status, 'needs_human');
+  assert.match(r.error, /^PlayWin đang mở nhưng không có cổng điều khiển/);
+  assert.deepEqual(old.calls, []);
 });

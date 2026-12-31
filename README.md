@@ -140,7 +140,7 @@ Each opens its app, signs in, waits for the main screen, clicks ✕ and Yes in t
 
 The agent finds the app by itself; to force a path use `speedwinExe` / `OPSHUB_SPEEDWIN_EXE` for SpeedWin-Internal and `speedwinPublicExe` / `OPSHUB_SPEEDWIN_PUBLIC_EXE` for SpeedWin.
 
-`app.playwin_public.login_quit` does the same for PlayWin, never PlayWin-Internal (`playwinPublicExe`). It shares one lock with the other PlayWin tasks, so PlayWin jobs run one after another. A build without a control port works only when the app is closed at the start; if it is already open the job returns `needs_human`.
+`app.playwin_public.login_quit` does the same for PlayWin, never PlayWin-Internal (`playwinExe`). It shares one lock with the other PlayWin tasks, so PlayWin jobs run one after another. A build without a control port works only when the app is closed at the start; if it is already open the job returns `needs_human`.
 
 For another app with the same screens: add its spec (like `speedwin-app.js`) and one `createLoginQuitTask(type, spec)` line.
 
@@ -166,7 +166,7 @@ The agent closes PlayWin only if it opened the app itself and the password was r
   cấu hình tay (`playwinExe` trong `agent.config.json` / `OPSHUB_PLAYWIN_EXE`; có cấu hình mà sai thì báo lỗi, không tự tìm tiếp) →
   Registry gỡ cài đặt (`DisplayName` "PlayWin…") → shortcut `PlayWin*.lnk` (Desktop, Start Menu mọi user) → PlayWin đang mở →
   thư mục thường gặp (`X:\PlayWin` trên mọi ổ, Program Files, `%LOCALAPPDATA%\Programs`; không quét cả ổ).
-  File phải là `PlayWin-Internal.exe` hoặc `PlayWin.exe` với `ProductName` tương ứng; có cả hai thì dùng PlayWin-Internal. Nhiều bản thì dùng bản ưu tiên cao nhất, bản khác báo lên Master.
+  File phải là `PlayWin.exe` với `ProductName` là `PlayWin`; PlayWin-Internal bị bỏ qua. Nhiều bản thì dùng bản ưu tiên cao nhất, bản khác báo lên Master.
   Không thấy thì job trả `needs_human`. Agent báo kết quả tìm khi nối Master và sau mỗi việc PlayWin: trang Agent hiện
   "PlayWin 1.6.2.0 · đường dẫn" (mỗi bản một dòng, bản được dùng ở trên) hoặc "Không thấy PlayWin"; trang Giao việc cảnh báo (không chặn).
 - PlayWin listens on a random port on 127.0.0.1 while it runs. The agent finds it from the running process. Other programs on the same machine can also use this port. See `docs/07-app-sessions.md`.
@@ -248,7 +248,7 @@ npm run pack:agent -- --master http://IP_KHAC:8080        # hoặc chỉ định
 
 - Gói chỉ có phần agent: `launcher/launcher.mjs` (bộ giám sát), `versions/<phiên bản>/agent` + `versions/<phiên bản>/node_modules` (`@opshub/shared`, `ws`, `playwright-core`), `current.json`, **`node/node.exe`** (chép từ Node đang chạy lệnh đóng gói, máy khách không cần cài Node), `Run-Agent.bat`, `HUONG-DAN.txt`, `agent.config.json`.
 - Lệnh tạo thêm **`release/opshub-agent-<phiên bản>.update`** (khoảng 3 MB, không kèm `node.exe`): bản cập nhật để tải lên Master, xem mục "Cập nhật agent".
-- `agent.config.json`: `masterUrl` (ghi lúc đóng gói), `dataDir` (mặc định `%LOCALAPPDATA%\OpsHub\agent`), tùy chọn `playwinExe`, `speedwinExe`, `speedwinPublicExe`, `playwinPublicExe`, `browserChannel`.
+- `agent.config.json`: `masterUrl` (ghi lúc đóng gói), `dataDir` (mặc định `%LOCALAPPDATA%\OpsHub\agent`), tùy chọn `playwinExe`, `speedwinExe`, `speedwinPublicExe`, `browserChannel`.
 - Script chép theo danh sách cho phép và **từ chối đóng gói** nếu thấy `agent.json`, `state.json`, `agent.lock`, `.env`, `*.db`, thư mục `agent-data`/`data`. Tham số khác: `--out THƯ_MỤC`, `--data-dir ĐƯỜNG_DẪN`, `--no-node`, `--version x.y.z` (ghi đè phiên bản trong gói, không sửa `version.js` trong repo; dùng để thử), `--note "..."` (ghi chú bản phát hành, tối đa 500 ký tự, đi kèm file `.update`).
 - Dùng `--master http://localhost...` thì có cảnh báo (máy khác không nối được).
 

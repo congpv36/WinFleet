@@ -1,5 +1,5 @@
 export { Button } from './Button.jsx';
-export { Badge, Tag } from './Badge.jsx';
+export { Badge } from './Badge.jsx';
 export { Card, CardHeader } from './Card.jsx';
 export { EmptyState, Skeleton, SkeletonRows, StatCard } from './Feedback.jsx';
 export { Field, Input, PasswordInput, Select, Checkbox, inputClass } from './Form.jsx';

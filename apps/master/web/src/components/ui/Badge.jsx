@@ -22,11 +22,3 @@ export function Badge({ tone = 'gray', dot, live, className, children }) {
     </span>
   );
 }
-
-export function Tag({ children, className }) {
-  return (
-    <span className={cx('inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400', className)}>
-      {children}
-    </span>
-  );
-}

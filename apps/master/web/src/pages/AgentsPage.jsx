@@ -5,7 +5,7 @@ import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { AgentStatusBadge } from '../components/status.jsx';
 import { BrowserInfo, PlaywinInfo } from '../components/apps.jsx';
 import { HealthBadge, HealthDialog, useHealthDialog } from '../components/health.jsx';
-import { Button, Card, Checkbox, ConfirmDialog, EmptyState, Menu, SkeletonRows, Tag, useToast } from '../components/ui/index.js';
+import { Button, Card, Checkbox, ConfirmDialog, EmptyState, Menu, SkeletonRows, useToast } from '../components/ui/index.js';
 import { useAuth } from '../hooks/useAuth.jsx';
 import { useI18n } from '../i18n/index.jsx';
 import { cmpVersion } from '../lib/labels.js';
@@ -14,7 +14,7 @@ import { EnrollDialog } from './EnrollDialog.jsx';
 const TH = 'px-4 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400';
 
 export function AgentsPage({ state, navigate, refresh }) {
-  const { t, fmt, taskTitle, errMsg } = useI18n();
+  const { t, fmt, errMsg } = useI18n();
   const { can } = useAuth();
   const toast = useToast();
   const [enrollOpen, setEnrollOpen] = useState(false);
@@ -97,7 +97,6 @@ export function AgentsPage({ state, navigate, refresh }) {
                   <th className={TH}>{t('agents.colMachine')}</th>
                   <th className={TH}>{t('agents.colStatus')}</th>
                   <th className={TH}>{t('agents.colLastSeen')}</th>
-                  <th className={TH}>{t('agents.colCaps')}</th>
                   <th className={TH}>
                     <span className="sr-only">{t('agents.colActions')}</span>
                   </th>
@@ -133,13 +132,6 @@ export function AgentsPage({ state, navigate, refresh }) {
                       <HealthBadge agent={a} serverTime={state.serverTime} onOpen={healthDlg.open} />
                     </td>
                     <td className="px-4 py-3 align-top whitespace-nowrap text-slate-600 dark:text-slate-400">{fmt.ago(a.lastSeen, state.serverTime)}</td>
-                    <td className="px-4 py-3 align-top">
-                      <div className="flex max-w-xs flex-wrap gap-1">
-                        {a.capabilities.map((c) => (
-                          <Tag key={c}>{taskTitle(c, state.tasks[c]?.title)}</Tag>
-                        ))}
-                      </div>
-                    </td>
                     <td className="px-4 py-3 align-top">
                       <div className="flex justify-end gap-1">
                         {a.idle && can('jobs.dispatch') && (

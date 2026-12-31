@@ -15,7 +15,7 @@ async function waitForExit(driver, timeoutMs, pollMs) {
 
 export const createLoginQuitTask = (type, spec) => ({
   type,
-  app: spec.lock ?? spec.id,
+  app: spec.id,
   needsDesktop: true,
   timeoutMs: SESSION_TIMEOUT_MS + 2 * CLICK_TIMEOUT_MS + EXIT_TIMEOUT_MS + 15_000,
   run: (params, ctx = {}) =>

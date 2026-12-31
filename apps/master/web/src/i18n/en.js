@@ -248,7 +248,6 @@ export const en = {
     colMachine: 'Machine',
     colStatus: 'Status',
     colLastSeen: 'Last seen',
-    colCaps: 'Capabilities',
     colActions: 'Actions',
     dispatch: 'Dispatch',
     more: 'More actions for {name}',
