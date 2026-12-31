@@ -53,7 +53,8 @@ export function createAgent(opts) {
   const queue = [];
   const inFlight = new Set();
   const maxParallel = Math.max(1, opts.maxParallel ?? 4);
-  const runningTypes = new Set();
+  const runningLocks = new Set();
+  const lockOf = (item) => item.task.app ?? item.job.type;
 
   const summary = { name: null, version, conn: 'connecting', attempt: 0, closeCode: null, update: null, lastJob: null, health: null };
   const running = new Map();
@@ -285,18 +286,18 @@ export function createAgent(opts) {
   }
 
   function schedule() {
-    for (let i = 0; i < queue.length && runningTypes.size < maxParallel; ) {
+    for (let i = 0; i < queue.length && runningLocks.size < maxParallel; ) {
       const item = queue[i];
-      if (runningTypes.has(item.job.type)) {
+      if (runningLocks.has(lockOf(item))) {
         i++;
         continue;
       }
       queue.splice(i, 1);
-      runningTypes.add(item.job.type);
+      runningLocks.add(lockOf(item));
       runJob(item)
         .catch((e) => log(`Lỗi khi chạy job ${item.job.id.slice(0, 8)}: ${e?.message ?? e}`))
         .finally(() => {
-          runningTypes.delete(item.job.type);
+          runningLocks.delete(lockOf(item));
           running.delete(item.job.id);
           schedule();
         });

@@ -1,8 +1,11 @@
-import { spawn, execFile } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
+import { findRunningApp } from './electron-attach.js';
 
 const ERROR_RE = /invalid|incorrect|wrong|fail|error|denied|locked|expired|not found|không đúng|sai |lỗi|thất bại|bị khóa/i;
+const LOGIN_RE = /^(login|đăng nhập|登录)$/i;
+const YES_RE = /^(yes|có|是)$/i;
 const POLL_MS = 250;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -20,6 +23,27 @@ function freePort() {
   });
 }
 
+const START_SCRIPT = String.raw`
+$ErrorActionPreference = 'Stop'
+$a = @("--remote-debugging-port=$env:OPSHUB_APP_PORT", '--remote-debugging-address=127.0.0.1')
+(Start-Process -FilePath $env:OPSHUB_APP_PATH -WorkingDirectory (Split-Path $env:OPSHUB_APP_PATH) -ArgumentList $a -PassThru).Id
+`;
+
+function startDetached(exePath, port) {
+  return new Promise((resolve, reject) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', START_SCRIPT],
+      { windowsHide: true, timeout: 20_000, env: { ...process.env, OPSHUB_APP_PATH: exePath, OPSHUB_APP_PORT: String(port) } },
+      (err, stdout) => {
+        const pid = Number(String(stdout).trim());
+        if (err || !Number.isInteger(pid) || pid <= 0) return reject(new Error(`Không mở được app tại ${exePath}`));
+        resolve(pid);
+      },
+    );
+  });
+}
+
 function isAlive(pid) {
   try {
     process.kill(pid, 0);
@@ -29,45 +53,41 @@ function isAlive(pid) {
   }
 }
 
-export function createPlaywinDriver({ exePath }) {
-  const imageName = path.win32.basename(exePath);
-
+export function createElectronDriver({ exePath, name }) {
   return {
+    async find() {
+      if (process.platform !== 'win32') return { running: false, endpoint: null };
+      return findRunningApp(exePath);
+    },
+
     async isRunning() {
-      if (process.platform !== 'win32') return false;
-      const out = await run('tasklist', ['/FI', `IMAGENAME eq ${imageName}`, '/FO', 'CSV', '/NH']);
-      return out.toLowerCase().includes(`"${imageName.toLowerCase()}"`);
+      return (await findRunningApp(exePath, { attempts: 1 })).running;
+    },
+
+    async attach(endpoint, { timeoutMs }) {
+      const { chromium } = await import('playwright-core');
+      return makeApp(await chromium.connectOverCDP(endpoint, { timeout: timeoutMs }), null, name);
     },
 
     async launch({ timeoutMs }) {
       const port = await freePort();
-      let spawnError = null;
-      const child = spawn(exePath, [`--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1'], {
-        cwd: path.dirname(exePath),
-        detached: true,
-        stdio: 'ignore',
-      });
-      child.on('error', (e) => (spawnError = e));
-      child.unref();
+      const pid = await startDetached(exePath, port);
 
       const endpoint = `http://127.0.0.1:${port}`;
       const end = Date.now() + timeoutMs;
       for (;;) {
-        if (spawnError) {
-          throw new Error(spawnError.code === 'ENOENT' ? `Không tìm thấy PlayWin tại ${exePath}` : spawnError.message);
-        }
         const ok = await fetch(`${endpoint}/json/version`).then((r) => r.ok, () => false);
         if (ok) break;
         if (Date.now() > end) {
-          await killTree(child.pid);
-          throw new Error(`PlayWin không mở cổng điều khiển sau ${timeoutMs / 1000} giây`);
+          await killTree(pid);
+          throw new Error(`${name} không mở cổng điều khiển sau ${timeoutMs / 1000} giây`);
         }
         await sleep(POLL_MS);
       }
 
       const { chromium } = await import('playwright-core');
       const browser = await chromium.connectOverCDP(endpoint, { timeout: timeoutMs });
-      return makeApp(browser, child.pid);
+      return makeApp(browser, pid, name);
     },
   };
 }
@@ -84,7 +104,7 @@ async function killTree(pid, { force = false } = {}) {
   }
 }
 
-function makeApp(browser, pid) {
+function makeApp(browser, pid, name) {
   const pages = () => browser.contexts().flatMap((c) => c.pages());
   let loginPage = null;
   let baselineLines = new Set();
@@ -95,19 +115,33 @@ function makeApp(browser, pid) {
       .evaluate(() => (document.body?.innerText ?? '').split('\n').map((s) => s.trim()).filter(Boolean))
       .catch(() => []);
 
+  const isLoginUrl = (url) => /#\/?login/.test(url);
+
+  async function mainPage() {
+    for (const p of pages()) {
+      if (p.isClosed() || isLoginUrl(p.url()) || !p.url().includes('#') || p.url().includes('#initApp')) continue;
+      const ready = await p
+        .evaluate(() => window.electron?.ipcRenderer?.invoke('GetDataSetting').then((s) => !!s?.id, () => false))
+        .catch(() => false);
+      if (ready) return p;
+    }
+    return null;
+  }
+
   return {
-    async findLoginForm({ timeoutMs }) {
+    async waitForReady({ timeoutMs }) {
       const end = Date.now() + timeoutMs;
       for (;;) {
         for (const p of pages()) {
-          if (!p.url().includes('#login')) continue;
+          if (!isLoginUrl(p.url())) continue;
           const n = await p.locator('input[type=password]').count().catch(() => 0);
           if (n > 0) {
             loginPage = p;
-            return { found: true, url: p.url() };
+            return 'login';
           }
         }
-        if (Date.now() > end) return { found: false, url: pages().map((p) => p.url()).join(' | ') || null };
+        if (await mainPage()) return 'signed_in';
+        if (Date.now() > end) return 'unknown';
         await sleep(POLL_MS);
       }
     },
@@ -118,7 +152,7 @@ function makeApp(browser, pid) {
       baselinePages = new Set(pages());
       await loginPage.locator('input[type=text]').first().fill(username);
       await loginPage.locator('input[type=password]').first().fill(password);
-      await loginPage.getByRole('button', { name: 'Login', exact: true }).click();
+      await loginPage.getByRole('button', { name: LOGIN_RE }).click();
     },
 
     async waitForOutcome({ timeoutMs }) {
@@ -127,7 +161,7 @@ function makeApp(browser, pid) {
         if (loginPage.isClosed()) {
           return { kind: 'success', url: pages()[0]?.url() ?? null };
         }
-        if (!loginPage.url().includes('#login')) return { kind: 'success', url: loginPage.url() };
+        if (!isLoginUrl(loginPage.url())) return { kind: 'success', url: loginPage.url() };
         const fresh = pages().find((p) => !baselinePages.has(p));
         if (fresh) return { kind: 'success', url: fresh.url() };
 
@@ -143,13 +177,29 @@ function makeApp(browser, pid) {
     async waitForMainScreen({ timeoutMs }) {
       const end = Date.now() + timeoutMs;
       for (;;) {
-        for (const p of pages()) {
-          if (p.isClosed() || p.url().includes('#login')) continue;
-          if ((await visibleLines(p)).length > 0) return { found: true, url: p.url() };
-        }
-        if (Date.now() > end) return { found: false, url: null };
+        if (await mainPage()) return true;
+        if (Date.now() > end) return false;
         await sleep(POLL_MS);
       }
+    },
+
+    async evaluateMain(fn) {
+      const page = await mainPage();
+      if (!page) throw new Error(`Không thấy giao diện chính của ${name}`);
+      return page.evaluate(fn);
+    },
+
+    async quitFromMenu({ timeoutMs }) {
+      const page = await mainPage();
+      if (!page) throw new Error(`Không thấy giao diện chính của ${name}`);
+      await page.getByRole('button', { name: '✕', exact: true }).first().click({ timeout: timeoutMs });
+      await page.getByRole('alertdialog').getByRole('button', { name: YES_RE }).click({ timeout: timeoutMs }).catch((e) => {
+        if (!page.isClosed()) throw e;
+      });
+    },
+
+    async detach() {
+      await browser.close();
     },
 
     async close() {

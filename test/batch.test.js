@@ -166,6 +166,17 @@ test('giao đợt: hai việc cùng loại chạy lần lượt', async () => {
   assert.ok(b.start >= a.end, 'hai việc cùng loại không được chạy chồng nhau');
 });
 
+test('batch: different tasks of the same app never overlap', async () => {
+  const sameApp = Object.fromEntries(Object.entries(FAKE_TASKS).map(([type, task]) => [type, { ...task, app: 'same-app' }]));
+  const { id } = await newAgent('SRV-SAMEAPP', sameApp);
+  runs.length = 0;
+  const r = await api('/api/batches', { method: 'POST', body: { agentId: id, steps: [login('app.playwin.login'), login('web.viva88.credit')] } });
+  assert.equal(r.status, 201);
+  await waitBatchDone(r.body.batchId);
+  const [a, b] = runs.sort((x, y) => x.start - y.start);
+  assert.ok(b.start >= a.end, 'two tasks of one app must run one after the other');
+});
+
 test('giao đợt: từ chối agent offline, thiếu năng lực, tham số sai (không tạo job nào)', async () => {
   const { agent, id } = await newAgent('SRV-THIEU', { 'web.viva88.credit': FAKE_TASKS['web.viva88.credit'] });
   const before = (await master.query('SELECT COUNT(*)::int AS n FROM jobs'))[0].n;

@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { locatePlaywin, parseDisplayIcon, folderCandidates } from '../apps/agent/src/tasks/playwin-locate.js';
+import { parseDisplayIcon, folderCandidates } from '../apps/agent/src/tasks/electron-locate.js';
+import { locatePlaywin, locatePlaywinPublic } from '../apps/agent/src/tasks/playwin-app.js';
+import { locateSpeedwin, locateSpeedwinPublic } from '../apps/agent/src/tasks/speedwin-app.js';
 
 const ENV = { ProgramFiles: 'C:\\Program Files', 'ProgramFiles(x86)': 'C:\\Program Files (x86)', LOCALAPPDATA: 'C:\\Users\\gia\\AppData\\Local' };
 const PW = (product = 'PlayWin', version = '1.6.2.0') => ({ product, version });
@@ -35,12 +37,17 @@ test('parseDisplayIcon: tách đường dẫn khỏi ",0" và dấu nháy', () =
 });
 
 test('folderCandidates: X:\\PlayWin trên các ổ đang có + Program Files + LOCALAPPDATA\\Programs', () => {
-  const list = folderCandidates(ENV, (d) => ['C:\\', 'E:\\'].includes(d));
+  const list = folderCandidates({ editions: ['PlayWin-Internal', 'PlayWin'] }, ENV, (d) => ['C:\\', 'E:\\'].includes(d));
   assert.deepEqual(list, [
+    'C:\\PlayWin-Internal\\PlayWin-Internal.exe',
     'C:\\PlayWin\\PlayWin.exe',
+    'E:\\PlayWin-Internal\\PlayWin-Internal.exe',
     'E:\\PlayWin\\PlayWin.exe',
+    'C:\\Program Files\\PlayWin-Internal\\PlayWin-Internal.exe',
     'C:\\Program Files\\PlayWin\\PlayWin.exe',
+    'C:\\Program Files (x86)\\PlayWin-Internal\\PlayWin-Internal.exe',
     'C:\\Program Files (x86)\\PlayWin\\PlayWin.exe',
+    'C:\\Users\\gia\\AppData\\Local\\Programs\\PlayWin-Internal\\PlayWin-Internal.exe',
     'C:\\Users\\gia\\AppData\\Local\\Programs\\PlayWin\\PlayWin.exe',
   ]);
 });
@@ -74,6 +81,18 @@ test('ưu tiên Registry > shortcut > đang chạy > thư mục; bản khác ghi
   assert.ok(m.calls.extra.includes('D:\\PlayWin\\PlayWin.exe'), 'gửi thư mục thường gặp cho PowerShell đọc thông tin file');
 });
 
+test('PlayWin-Internal is preferred over PlayWin, whatever the source', async () => {
+  const internal = 'C:\\PlayWin-Internal\\PlayWin-Internal.exe';
+  const files = { 'C:\\PlayWin\\PlayWin.exe': PW(), [internal]: PW('PlayWin-Internal', '1.0.9.0') };
+  const r = await locate(fakeMachine({ files, registry: [{ icon: 'C:\\PlayWin\\PlayWin.exe,0' }] }));
+  assert.equal(r.path, internal);
+  assert.equal(r.version, '1.0.9.0');
+  assert.deepEqual(r.others.map((o) => o.path), ['C:\\PlayWin\\PlayWin.exe']);
+
+  const wrong = await locate(fakeMachine({ files: { [internal]: PW('PlayWin') } }));
+  assert.equal(wrong.path, null, 'product name must match the edition');
+});
+
 test('không có Registry thì dùng shortcut; trùng đường dẫn khác hoa thường chỉ tính một', async () => {
   const m = fakeMachine({
     files: { 'C:\\PlayWin\\PlayWin.exe': PW() },
@@ -103,7 +122,7 @@ test('loại file sai tên hoặc ProductName khác PlayWin, ghi lý do; không 
   assert.match(r.error, /Không tìm thấy PlayWin trên máy này \(đã tìm: Registry, shortcut, tiến trình đang chạy, thư mục thường gặp\)/);
   assert.match(r.error, /playwinExe/);
   const reasons = Object.fromEntries(r.searched.map((s) => [s.path, s.reason]));
-  assert.match(reasons['C:\\X\\Launcher.exe'], /không phải PlayWin\.exe/);
+  assert.match(reasons['C:\\X\\Launcher.exe'], /không phải PlayWin-Internal\.exe hoặc PlayWin\.exe/);
   assert.match(reasons['C:\\Y\\PlayWin.exe'], /ProductName là "Trojan Gia"/);
   assert.equal(reasons['C:\\Z\\PlayWin.exe'], 'không có file');
 });
@@ -137,6 +156,42 @@ test('chạy thật trên máy này (chỉ Windows): không lỗi, trả trong 1
   const t0 = Date.now();
   const r = await locatePlaywin({ env: { ...process.env, OPSHUB_PLAYWIN_EXE: '' } });
   assert.ok(Date.now() - t0 < 15_000);
-  assert.ok(r.path === null || /playwin\.exe$/i.test(r.path), JSON.stringify(r));
+  assert.ok(r.path === null || /playwin(-internal)?\.exe$/i.test(r.path), JSON.stringify(r));
   assert.ok(Array.isArray(r.others));
+});
+
+test('SpeedWin and SpeedWin-Internal: each task finds only its own app', async () => {
+  const internal = 'C:\\SpeedWin-Internal\\SpeedWin-Internal.exe';
+  const files = { 'C:\\SpeedWin\\SpeedWin.exe': PW('SpeedWin'), [internal]: PW('SpeedWin-Internal', '1.1.0.0') };
+  const find = (m, env = ENV) => locateSpeedwin({ env, platform: 'win32', probe: m.probe });
+  const registry = [{ icon: 'C:\\SpeedWin\\SpeedWin.exe,0' }, { icon: `${internal},0` }];
+  const r = await find(fakeMachine({ files, registry }));
+  assert.equal(r.path, internal);
+  assert.deepEqual(r.others, []);
+
+  const pub = await locateSpeedwinPublic({ env: ENV, platform: 'win32', probe: fakeMachine({ files, registry }).probe });
+  assert.equal(pub.path, 'C:\\SpeedWin\\SpeedWin.exe');
+  assert.deepEqual(pub.others, []);
+
+  const onlyPublic = await find(fakeMachine({ files: { 'C:\\SpeedWin\\SpeedWin.exe': PW('SpeedWin') }, registry }));
+  assert.equal(onlyPublic.path, null);
+  assert.match(onlyPublic.error, /Không tìm thấy SpeedWin-Internal.*speedwinExe/);
+});
+
+test('SpeedWin on this machine: the real scan runs and returns an Internal path or nothing', { skip: process.platform !== 'win32' }, async () => {
+  const r = await locateSpeedwin({ env: { ...process.env, OPSHUB_SPEEDWIN_EXE: '' } });
+  assert.ok(r.path === null || /speedwin-internal\.exe$/i.test(r.path), JSON.stringify(r));
+});
+
+test('PlayWin quit task finds only PlayWin, never PlayWin-Internal', async () => {
+  const internal = 'C:\\PlayWin-Internal\\PlayWin-Internal.exe';
+  const files = { 'C:\\PlayWin\\PlayWin.exe': PW(), [internal]: PW('PlayWin-Internal') };
+  const registry = Object.keys(files).map((p) => ({ icon: `${p},0` }));
+  const find = (f) => locatePlaywinPublic({ env: ENV, platform: 'win32', probe: fakeMachine({ files: f, registry }).probe });
+  const r = await find(files);
+  assert.equal(r.path, 'C:\\PlayWin\\PlayWin.exe');
+  assert.deepEqual(r.others, []);
+  const missing = await find({ [internal]: PW('PlayWin-Internal') });
+  assert.equal(missing.path, null);
+  assert.match(missing.error, /playwinPublicExe/);
 });

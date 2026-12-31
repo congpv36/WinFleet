@@ -1,6 +1,17 @@
+export const DISPATCH_TASKS = ['app.playwin_public.login_quit'];
+
+export const selectableTasks = (tasks, current) =>
+  Object.entries(tasks)
+    .filter(([type]) => DISPATCH_TASKS.includes(type) || type === current)
+    .map(([type, v]) => [type, v.title]);
+
 export const LOGIN_TASKS = {
   'app.playwin.login': { saveKey: 'opshub_playwin_login' },
+  'app.playwin.settings.read': { saveKey: 'opshub_playwin_login' },
+  'app.playwin_public.login_quit': { saveKey: 'opshub_playwin_public_login' },
   'app.runningwin2.account': { saveKey: 'opshub_runningwin2_login' },
+  'app.speedwin.login_quit': { saveKey: 'opshub_speedwin_login' },
+  'app.speedwin_public.login_quit': { saveKey: 'opshub_speedwin_public_login' },
   'web.viva88.credit': { saveKey: 'opshub_viva88_login' },
 };
 export const isLoginTask = (type) => !!LOGIN_TASKS[type];
@@ -64,6 +75,10 @@ export function resultSummary(job, t, fmt) {
     if (job.type === 'app.runningwin2.account' && r.loggedIn) {
       return t('result.runningwin2', { user: r.accountId, date: r.expiredAt, days: r.daysLeft });
     }
+    if (r.settings) return t('result.playwinSettings', { platforms: r.settings.platforms?.length ?? 0, pairs: r.settings.pairs?.length ?? 0 });
+    if (r.appClosed && r.alreadySignedIn) return t('result.signedInQuit');
+    if (r.appClosed) return t('result.loginQuit', { user: r.username });
+    if (r.alreadySignedIn) return t('result.alreadySignedIn');
     if (r.loggedIn) return t('result.loggedIn', { user: r.username });
   }
   return t('result.has');

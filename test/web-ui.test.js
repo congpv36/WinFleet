@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createMaster } from './helpers/master.js';
+import { TASK_CATALOG } from '@opshub/shared';
+import { DISPATCH_TASKS, selectableTasks } from '../apps/master/web/src/lib/tasks.js';
 import { PERMISSIONS } from '../apps/master/dist/common/permissions.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -148,4 +150,14 @@ test("mọi khóa t('...') trong nguồn giao diện đều có trong từ đi�
   assert.ok(used.size > 100, `chỉ thấy ${used.size} khóa`);
   const missing = [...used].filter((k) => !known.has(k) && !PERMISSIONS.includes(k));
   assert.deepEqual(missing, [], 'khóa thiếu trong từ điển');
+});
+
+test('the dispatch page offers only the chosen tasks; an old step keeps its own type visible', () => {
+  assert.deepEqual(DISPATCH_TASKS, ['app.playwin_public.login_quit']);
+  assert.ok(DISPATCH_TASKS.every((type) => TASK_CATALOG[type]));
+  assert.deepEqual(selectableTasks(TASK_CATALOG).map(([type]) => type), DISPATCH_TASKS);
+  assert.deepEqual(
+    selectableTasks(TASK_CATALOG, 'net.mac.read').map(([type]) => type).sort(),
+    ['app.playwin_public.login_quit', 'net.mac.read'],
+  );
 });

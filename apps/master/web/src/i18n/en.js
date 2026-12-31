@@ -187,7 +187,11 @@ export const en = {
   tasks: {
     'net.mac.read': 'Read MAC addresses (read-only)',
     'app.playwin.login': 'Open and sign in to PlayWin',
+    'app.playwin.settings.read': 'PlayWin: read the settings in use',
     'app.runningwin2.account': 'RunningWin2: sign in, read account info',
+    'app.playwin_public.login_quit': 'PlayWin: sign in, reach the main screen, quit',
+    'app.speedwin.login_quit': 'SpeedWin-Internal: sign in, reach the main screen, quit',
+    'app.speedwin_public.login_quit': 'SpeedWin: sign in, reach the main screen, quit',
     'web.viva88.credit': 'Viva88: sign in, read credit, sign out',
   },
   result: {
@@ -198,6 +202,10 @@ export const en = {
     runningwin2: '{user}: expires {date} · {days} days left',
     loggedOut: ' · signed out',
     loggedIn: 'Signed in: {user}',
+    loginQuit: '{user}: reached the main screen and quit',
+    signedInQuit: 'App was already signed in and has been quit',
+    alreadySignedIn: 'App was already signed in',
+    playwinSettings: 'Settings read: {platforms} sportsbooks, {pairs} pairs',
     has: 'Has result',
   },
   overview: {
@@ -330,10 +338,8 @@ export const en = {
     rolloutFail: 'Could not send the update',
   },
   playwin: {
-    found: 'PlayWin {version}',
+    found: '{name} {version}',
     foundVia: 'Found by the agent via {source}',
-    using: 'Using: {path}',
-    many: '{n} PlayWin copies',
     missing: 'PlayWin not found',
     source: {
       config: 'manual setting (playwinExe)',

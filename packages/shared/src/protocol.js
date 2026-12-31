@@ -94,8 +94,36 @@ export const TASK_CATALOG = {
     validate: (params = {}) => validateLoginParams(params),
   },
 
+  'app.playwin.settings.read': {
+    title: 'PlayWin: đọc bộ setting đang chạy',
+    readOnly: false,
+    secretParams: ['password'],
+    validate: (params = {}) => validateLoginParams(params),
+  },
+
+  'app.playwin_public.login_quit': {
+    title: 'PlayWin: đăng nhập, vào màn hình chính, thoát app',
+    readOnly: false,
+    secretParams: ['password'],
+    validate: (params = {}) => validateLoginParams(params),
+  },
+
   'app.runningwin2.account': {
     title: 'RunningWin2: đăng nhập, lấy thông tin tài khoản',
+    readOnly: false,
+    secretParams: ['password'],
+    validate: (params = {}) => validateLoginParams(params),
+  },
+
+  'app.speedwin.login_quit': {
+    title: 'SpeedWin-Internal: đăng nhập, vào màn hình chính, thoát app',
+    readOnly: false,
+    secretParams: ['password'],
+    validate: (params = {}) => validateLoginParams(params),
+  },
+
+  'app.speedwin_public.login_quit': {
+    title: 'SpeedWin: đăng nhập, vào màn hình chính, thoát app',
     readOnly: false,
     secretParams: ['password'],
     validate: (params = {}) => validateLoginParams(params),

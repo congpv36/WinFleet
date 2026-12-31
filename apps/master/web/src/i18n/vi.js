@@ -185,7 +185,11 @@ export const vi = {
   tasks: {
     'net.mac.read': 'Đọc địa chỉ MAC (chỉ đọc)',
     'app.playwin.login': 'Mở và đăng nhập PlayWin',
+    'app.playwin.settings.read': 'PlayWin: đọc bộ setting đang chạy',
     'app.runningwin2.account': 'RunningWin2: đăng nhập, lấy thông tin tài khoản',
+    'app.playwin_public.login_quit': 'PlayWin: đăng nhập, vào màn hình chính, thoát app',
+    'app.speedwin.login_quit': 'SpeedWin-Internal: đăng nhập, vào màn hình chính, thoát app',
+    'app.speedwin_public.login_quit': 'SpeedWin: đăng nhập, vào màn hình chính, thoát app',
     'web.viva88.credit': 'Viva88: đăng nhập, lấy credit, đăng xuất',
   },
   result: {
@@ -196,6 +200,10 @@ export const vi = {
     runningwin2: '{user}: hết hạn {date} · còn {days} ngày',
     loggedOut: ' · đã đăng xuất',
     loggedIn: 'Đã đăng nhập: {user}',
+    loginQuit: '{user}: đã vào màn hình chính và thoát app',
+    signedInQuit: 'App đã đăng nhập sẵn, đã thoát app',
+    alreadySignedIn: 'App đã đăng nhập sẵn',
+    playwinSettings: 'Đã đọc setting: {platforms} nhà cái, {pairs} cặp',
     has: 'Có kết quả',
   },
   overview: {
@@ -328,10 +336,8 @@ export const vi = {
     rolloutFail: 'Không gửi được lệnh cập nhật',
   },
   playwin: {
-    found: 'PlayWin {version}',
+    found: '{name} {version}',
     foundVia: 'Agent tự tìm thấy qua {source}',
-    using: 'Đang dùng: {path}',
-    many: 'Có {n} bản PlayWin',
     missing: 'Không thấy PlayWin',
     source: {
       config: 'cấu hình tay (playwinExe)',

@@ -10,7 +10,7 @@ import { browserMissing, playwinMissing } from '../components/apps.jsx';
 import { agentIssues } from '../components/health.jsx';
 import { ScheduleFields } from '../components/ScheduleFields.jsx';
 import { emptyWhen, ruleOf, wallClock, whenErrors, whenOf, zoneLabel } from '../lib/schedule.js';
-import { forgetLogin, hasAnySavedLogin, isLoginTask, keepsSecret, makeStep, saveLogin, stepParams, storedStep } from '../lib/tasks.js';
+import { forgetLogin, hasAnySavedLogin, isLoginTask, keepsSecret, makeStep, saveLogin, selectableTasks, stepParams, storedStep } from '../lib/tasks.js';
 
 export const emptyDraft = () => ({ workflowId: '', name: '', steps: [], agentId: '', saveCreds: hasAnySavedLogin(), mode: 'now', scheduleId: '', when: emptyWhen() });
 
@@ -24,7 +24,7 @@ function stepErrors(step) {
   return Object.keys(e).length ? e : null;
 }
 
-function StepCard({ index, total, step, types, errors, onChange, onMove, onRemove }) {
+function StepCard({ index, total, step, tasks, errors, onChange, onMove, onRemove }) {
   const { t, taskTitle } = useI18n();
   const n = index + 1;
   return (
@@ -35,7 +35,7 @@ function StepCard({ index, total, step, types, errors, onChange, onMove, onRemov
         </span>
         <div className="min-w-0 flex-1 space-y-3">
           <Select aria-label={t('dispatch.stepType', { n })} value={step.type} onChange={(e) => onChange(makeStep(e.target.value))}>
-            {types.map(([type, title]) => (
+            {selectableTasks(tasks, step.type).map(([type, title]) => (
               <option key={type} value={type}>
                 {taskTitle(type, title)}
               </option>
@@ -115,7 +115,7 @@ export function DispatchPage({ state, draft, setDraft, route, navigate, refresh 
   const [savingWf, setSavingWf] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const tasks = state?.tasks ?? {};
-  const types = Object.entries(tasks).map(([type, v]) => [type, v.title]);
+  const types = selectableTasks(tasks);
   const workflows = state?.workflows ?? [];
   const agents = state?.agents ?? [];
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
@@ -304,7 +304,7 @@ export function DispatchPage({ state, draft, setDraft, route, navigate, refresh 
                     index={i}
                     total={draft.steps.length}
                     step={step}
-                    types={types}
+                    tasks={tasks}
                     errors={tried ? errors[i] : null}
                     onChange={(next) => setSteps((s) => s.map((x, j) => (j === i ? { ...next, key: x.key } : x)))}
                     onMove={(d) =>
@@ -366,7 +366,7 @@ export function DispatchPage({ state, draft, setDraft, route, navigate, refresh 
           <p className="mt-0.5 mb-3 text-xs text-slate-500 dark:text-slate-400">{t(scheduling ? 'schedule.agentDesc' : 'dispatch.agentDesc')}</p>
           <AgentPicker anyState={scheduling} agents={agents} tasks={tasks} need={need} value={draft.agentId} onChange={(id) => set({ agentId: id })} />
           {tried && !agentOk && <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">{t(scheduling ? 'schedule.pickAgent' : 'dispatch.mustPick')}</p>}
-          {selectedAgent && need.includes('app.playwin.login') && playwinMissing(selectedAgent) && (
+          {selectedAgent && need.some((type) => type.startsWith('app.playwin.')) && playwinMissing(selectedAgent) && (
             <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300" title={selectedAgent.playwin.error || ''}>
               {t('dispatch.noPlaywin', { name: selectedAgent.name })}
             </p>

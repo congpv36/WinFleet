@@ -15,37 +15,45 @@ const PASS = 'MatKhauGia!@#9';
 const silent = () => {};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function fakeDriver({ running = false, formFound = true, outcome = { kind: 'success', url: 'file:///app#home' }, launchError } = {}) {
+function fakeDriver({ running = false, endpoint = 'http://127.0.0.1:1', ready = 'login', outcome = { kind: 'success' }, mainScreen = true, launchError } = {}) {
   const calls = [];
+  const app = {
+    async waitForReady() {
+      calls.push('ready');
+      return ready;
+    },
+    async submitLogin(u, p) {
+      calls.push(`submit:${u}:${p === PASS ? 'PASS' : 'khác'}`);
+    },
+    async waitForOutcome() {
+      calls.push('wait');
+      return outcome;
+    },
+    async waitForMainScreen() {
+      calls.push('main');
+      return mainScreen;
+    },
+    async close() {
+      calls.push('close');
+    },
+    async detach() {
+      calls.push('detach');
+    },
+  };
   return {
     calls,
-    async isRunning() {
-      calls.push('isRunning');
-      return running;
+    async find() {
+      calls.push('find');
+      return { running, endpoint: running ? endpoint : null };
     },
     async launch() {
       calls.push('launch');
       if (launchError) throw launchError;
-      return {
-        async findLoginForm() {
-          calls.push('find');
-          return { found: formFound, url: 'file:///app#login' };
-        },
-        async submitLogin(u, p) {
-          calls.push(`submit:${u}:${p === PASS ? 'PASS' : 'khác'}`);
-        },
-        async waitForOutcome() {
-          calls.push('wait');
-          return outcome;
-        },
-        async waitForMainScreen() {
-          calls.push('main');
-          return { found: true, url: 'file:///app#home' };
-        },
-        async close() {
-          calls.push('close');
-        },
-      };
+      return app;
+    },
+    async attach() {
+      calls.push('attach');
+      return app;
     },
   };
 }
@@ -71,16 +79,16 @@ test('app.playwin.login: không tìm thấy PlayWin thì cần người, không 
   const d = fakeDriver();
   const reported = [];
   const missing = { path: null, source: null, version: null, others: [], error: 'Không tìm thấy PlayWin trên máy này (giả)' };
-  const r = await playwinLogin.run({ username: USER, password: PASS }, { playwinDriver: d, locatePlaywin: async () => missing, onAppsFound: (a) => reported.push(a) });
+  const r = await playwinLogin.run({ username: USER, password: PASS }, { playwinDriver: d, playwinLocate: async () => missing, onAppsFound: (a) => reported.push(a) });
   assert.equal(r.status, 'needs_human');
   assert.match(r.error, /Không tìm thấy PlayWin/);
-  assert.deepEqual(d.calls, [], 'không gọi isRunning/launch');
+  assert.deepEqual(d.calls, [], 'không gọi find/launch');
   assert.deepEqual(reported, [{ playwin: missing }], 'báo kết quả tìm cho agent');
   noPassword(r);
 
   const d2 = fakeDriver();
   const found = { path: 'D:\\PlayWin\\PlayWin.exe', source: 'registry', version: '1.6.2.0', others: [] };
-  const r2 = await playwinLogin.run({ username: USER, password: PASS, dryRun: true }, { playwinDriver: d2, locatePlaywin: async () => found });
+  const r2 = await playwinLogin.run({ username: USER, password: PASS, dryRun: true }, { playwinDriver: d2, playwinLocate: async () => found });
   assert.equal(r2.status, 'ok');
   assert.equal(r2.data.exePath, found.path);
   assert.equal(r2.data.exeSource, 'registry');
@@ -93,56 +101,81 @@ test('splitSecretParams: tách mật khẩu, phần công khai chỉ còn ***', 
   assert.deepEqual(splitSecretParams('net.mac.read', { expect: ['aa'] }).secrets, {});
 });
 
-test('đăng nhập thành công: ok, chờ giao diện chính rồi đóng app', async () => {
+test('app not running: open, sign in, leave it running', async () => {
   const d = fakeDriver();
   const r = await runWith(d);
   assert.equal(r.status, 'ok');
   assert.equal(r.data.loggedIn, true);
   assert.equal(r.data.username, USER);
   assert.equal(r.data.mainScreen, true);
-  assert.deepEqual(d.calls, ['isRunning', 'launch', 'find', `submit:${USER}:PASS`, 'wait', 'main', 'close']);
+  assert.equal(r.data.wasRunning, false);
+  assert.deepEqual(d.calls, ['find', 'launch', 'ready', `submit:${USER}:PASS`, 'wait', 'main', 'detach']);
   noPassword(r);
 });
 
-test('sai mật khẩu: fail kèm câu báo lỗi của app, đóng app', async () => {
-  const d = fakeDriver({ outcome: { kind: 'error', message: 'Invalid credentials.' } });
+test('app opened by a person and signed in: attach, do not sign in, do not close', async () => {
+  const d = fakeDriver({ running: true, ready: 'signed_in' });
   const r = await runWith(d);
-  assert.equal(r.status, 'fail');
-  assert.equal(r.data.loggedIn, false);
-  assert.match(r.error, /Invalid credentials\./);
-  assert.equal(d.calls.at(-1), 'close');
-  noPassword(r);
+  assert.equal(r.status, 'ok');
+  assert.equal(r.data.alreadySignedIn, true);
+  assert.equal(r.data.username, null, 'the signed-in account is not known to be the requested one');
+  assert.deepEqual(d.calls, ['find', 'attach', 'ready', 'detach']);
 });
 
-test('không thấy kết quả: fail vì hết thời gian, đóng app', async () => {
-  const d = fakeDriver({ outcome: { kind: 'timeout', url: 'file:///app#login' } });
+test('app opened by a person at the sign-in screen: attach and sign in', async () => {
+  const d = fakeDriver({ running: true });
+  const r = await runWith(d);
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(d.calls, ['find', 'attach', 'ready', `submit:${USER}:PASS`, 'wait', 'main', 'detach']);
+});
+
+test('app running without a control port: needs_human, app untouched', async () => {
+  const d = fakeDriver({ running: true, endpoint: null });
+  const r = await runWith(d);
+  assert.equal(r.status, 'needs_human');
+  assert.match(r.error, /không có cổng điều khiển/);
+  assert.deepEqual(d.calls, ['find']);
+});
+
+test('wrong password: report the app message, close only an app the agent opened', async () => {
+  for (const running of [false, true]) {
+    const d = fakeDriver({ running, outcome: { kind: 'error', message: 'Invalid credentials.' } });
+    const r = await runWith(d);
+    assert.equal(r.status, 'fail');
+    assert.equal(r.data.loggedIn, false);
+    assert.match(r.error, /Invalid credentials\./);
+    assert.equal(d.calls.at(-1), running ? 'detach' : 'close');
+    noPassword(r);
+  }
+});
+
+test('no sign-in outcome: fail, app stays open', async () => {
+  const d = fakeDriver({ outcome: { kind: 'timeout' } });
   const r = await runWith(d);
   assert.equal(r.status, 'fail');
   assert.match(r.error, /Không thấy kết quả đăng nhập/);
-  assert.equal(d.calls.at(-1), 'close');
+  assert.equal(d.calls.at(-1), 'detach');
 });
 
-test('PlayWin đang mở sẵn: needs_human, không mở app mới', async () => {
-  const d = fakeDriver({ running: true });
-  const r = await runWith(d);
-  assert.equal(r.status, 'needs_human');
-  assert.deepEqual(d.calls, ['isRunning']);
+test('unknown screen: needs_human, close only an app the agent opened', async () => {
+  for (const running of [false, true]) {
+    const d = fakeDriver({ running, ready: 'unknown' });
+    const r = await runWith(d);
+    assert.equal(r.status, 'needs_human');
+    assert.equal(d.calls.at(-1), running ? 'detach' : 'close');
+    assert.ok(!d.calls.some((c) => c.startsWith('submit')));
+  }
 });
 
-test('không thấy form đăng nhập: needs_human, đóng app', async () => {
-  const d = fakeDriver({ formFound: false });
-  const r = await runWith(d);
-  assert.equal(r.status, 'needs_human');
-  assert.deepEqual(d.calls, ['isRunning', 'launch', 'find', 'close']);
-});
-
-test('dry-run: chỉ tìm form, không điền, không bấm, đóng app', async () => {
-  const d = fakeDriver();
-  const r = await runWith(d, { dryRun: true });
-  assert.equal(r.status, 'ok');
-  assert.equal(r.data.loginFormFound, true);
-  assert.equal(r.data.loggedIn, false);
-  assert.deepEqual(d.calls, ['isRunning', 'launch', 'find', 'close']);
+test('dry run: never types, closes only an app the agent opened', async () => {
+  for (const running of [false, true]) {
+    const d = fakeDriver({ running });
+    const r = await runWith(d, { dryRun: true });
+    assert.equal(r.status, 'ok');
+    assert.equal(r.data.loginFormFound, true);
+    assert.equal(r.data.loggedIn, false);
+    assert.deepEqual(d.calls, ['find', running ? 'attach' : 'launch', 'ready', running ? 'detach' : 'close']);
+  }
 });
 
 test('lỗi khi mở app: fail, và mật khẩu trong thông báo lỗi bị che', async () => {

@@ -15,18 +15,18 @@ export function PlaywinInfo({ agent }) {
       </div>
     );
   }
-  const src = (s) => t(`playwin.source.${s}`);
-  const others = p.others ?? [];
+  const editionName = (path) => path.split(/[\\/]/).pop().replace(/\.exe$/i, '');
   return (
-    <div className="mt-1 space-y-1">
-      <p className="max-w-xs truncate font-mono text-[11px] text-slate-500 dark:text-slate-400" title={t('playwin.foundVia', { source: src(p.source) })}>
-        {t('playwin.found', { version: p.version || '?' })} · {p.path}
-      </p>
-      {others.length > 0 && (
-        <span title={[t('playwin.using', { path: p.path }), ...others.map((o) => `${o.path} (${src(o.source)})`)].join('\n')}>
-          <Badge tone="amber">{t('playwin.many', { n: others.length + 1 })}</Badge>
-        </span>
-      )}
+    <div className="mt-1 space-y-0.5">
+      {[p, ...(p.others ?? [])].map((c) => (
+        <p
+          key={c.path}
+          className="max-w-xs truncate font-mono text-[11px] text-slate-500 dark:text-slate-400"
+          title={`${c.path}\n${t('playwin.foundVia', { source: t(`playwin.source.${c.source}`) })}`}
+        >
+          {t('playwin.found', { name: editionName(c.path), version: c.version || '?' })} · {c.path}
+        </p>
+      ))}
     </div>
   );
 }

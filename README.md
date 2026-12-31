@@ -91,7 +91,9 @@ npm run user:reset -- <tên đăng nhập>
 
 Khi đưa Master ra Internet sau HTTPS (reverse proxy trên cùng máy): đặt `COOKIE_SECURE=1` và `TRUST_PROXY=1` trong `.env`.
 
-Trên giao diện, agent hiện **Rảnh** ở trang **Agent**; sang trang **Giao việc** thêm việc "Đọc địa chỉ MAC" rồi giao.
+Trên giao diện, agent hiện **Rảnh** ở trang **Agent**; sang trang **Giao việc** thêm việc rồi giao.
+
+The **Giao việc** page offers only the tasks listed in `DISPATCH_TASKS` (`apps/master/web/src/lib/tasks.js`), currently only "PlayWin: đăng nhập, vào màn hình chính, thoát app". The other tasks described below still exist in the Master and the agent; add their type to that list to offer them again.
 
 ## Giao diện Master (React + Vite + Tailwind)
 
@@ -125,30 +127,49 @@ Tham số của `net.mac.read` (tất cả tùy chọn): `nameFilter` (regex l�
 `expect` (mảng MAC mong đợi, nhận mọi dạng `AA-BB-..`, `aa:bb:..`, `aabb..`). Có `expect` thì trả `PASS`
 hoặc `FAIL` (FAIL => job `fail`), đây chính là bước "đọc lại để xác minh" của SRS-01.
 
-## Tác vụ `app.playwin.login`: mở và đăng nhập PlayWin
+## SpeedWin tasks: `app.speedwin.login_quit` (SpeedWin-Internal) and `app.speedwin_public.login_quit` (SpeedWin)
 
-Trên giao diện, ở khu **Giao việc** thêm việc "Mở và đăng nhập PlayWin", nhập Username/Password, chọn agent rảnh, bấm **Giao việc**.
+Each opens its app, signs in, waits for the main screen, clicks ✕ and Yes in the app, then waits until the process has closed. Needs agent 0.6.0 and a build with a control port (SpeedWin-Internal 1.1.0 and SpeedWin 1.5.9 have it). The two apps keep separate data and have separate locks, so both jobs can run at the same time.
 
-| Kết quả | Khi nào |
+| Situation | Result |
 | --- | --- |
-| `ok` (Thành công) | Đăng nhập được: rời trang `#login` hoặc có cửa sổ mới (**phỏng đoán**, chỉnh khi có tài khoản đúng). Chờ giao diện chính hiện ra (tối đa 10 giây) rồi **đóng app**. |
-| `fail` (Thất bại) | App báo lỗi (ví dụ `Invalid credentials.`), không mở được app, hoặc không thấy kết quả sau 20 giây. App bị đóng. |
-| `needs_human` | PlayWin đang mở sẵn (agent không tự tắt), hoặc không thấy màn hình đăng nhập. |
+| Closed, or open at the sign-in screen | Full run, `appClosed: true` |
+| Already signed in, whoever opened it | Quits without signing in, even if the app is in use. The account is not checked: `alreadySignedIn: true`, `username: null` |
+| Wrong password, or no main screen | `fail` |
+| Still open 30 seconds after quitting | `needs_human`. The app is never killed |
+
+The agent finds the app by itself; to force a path use `speedwinExe` / `OPSHUB_SPEEDWIN_EXE` for SpeedWin-Internal and `speedwinPublicExe` / `OPSHUB_SPEEDWIN_PUBLIC_EXE` for SpeedWin.
+
+`app.playwin_public.login_quit` does the same for PlayWin, never PlayWin-Internal (`playwinPublicExe`). It shares one lock with the other PlayWin tasks, so PlayWin jobs run one after another. A build without a control port works only when the app is closed at the start; if it is already open the job returns `needs_human`.
+
+For another app with the same screens: add its spec (like `speedwin-app.js`) and one `createLoginQuitTask(type, spec)` line.
+
+## PlayWin tasks: `app.playwin.login` and `app.playwin.settings.read`
+
+Add them on the **Giao việc** page. Both use the same session (`electron-session.js`, agent 0.6.0 or later) and leave the app running. `app.playwin.settings.read` also reads the settings in use; the result never contains the proxy address, account or password.
+
+| PlayWin when the job arrives | What the agent does |
+| --- | --- |
+| Closed | Opens it, signs in, works, leaves it running |
+| Open and signed in, whoever opened it | Attaches, works, leaves it running. The job's account is not used |
+| Open at the sign-in screen | Attaches, signs in, works |
+| Open without a control port (older build) | `needs_human`: update PlayWin and reopen it |
+
+The agent closes PlayWin only if it opened the app itself and the password was rejected, the screen was unknown, or it was a dry run.
 
 - Tham số: `username`, `password`, `dryRun` (chỉ mở app và tìm form, không điền, không bấm). Giao diện không có ô chạy thử (người dùng bỏ); `dryRun` chỉ dùng qua API.
 - Ô **Lưu username/password trên trình duyệt này**: lưu vào `localStorage` của trình duyệt (dạng chữ thường, không lưu trên Master),
   lần sau mở form tự điền; bỏ tích rồi Giao việc là xóa. Chỉ dùng trên máy tin cậy.
 - **Mật khẩu không lưu trên Master**: DB, API và giao diện chỉ thấy `***`; bản thật giữ trong bộ nhớ Master tới khi job xong.
   Master khởi động lại khi job còn chờ thì job báo `fail` và phải giao lại. Agent không ghi mật khẩu ra log hay `state.json`.
-- **Agent tự tìm PlayWin** trên máy (không nhận đường dẫn từ job; `apps/agent/src/tasks/playwin-locate.js`), theo thứ tự:
+- **Agent tự tìm PlayWin** trên máy (không nhận đường dẫn từ job; `apps/agent/src/tasks/electron-locate.js`), theo thứ tự:
   cấu hình tay (`playwinExe` trong `agent.config.json` / `OPSHUB_PLAYWIN_EXE`; có cấu hình mà sai thì báo lỗi, không tự tìm tiếp) →
   Registry gỡ cài đặt (`DisplayName` "PlayWin…") → shortcut `PlayWin*.lnk` (Desktop, Start Menu mọi user) → PlayWin đang mở →
   thư mục thường gặp (`X:\PlayWin` trên mọi ổ, Program Files, `%LOCALAPPDATA%\Programs`; không quét cả ổ).
-  File phải tên `PlayWin.exe` và có `ProductName` "PlayWin". Nhiều bản thì dùng bản ưu tiên cao nhất, bản khác báo lên Master.
+  File phải là `PlayWin-Internal.exe` hoặc `PlayWin.exe` với `ProductName` tương ứng; có cả hai thì dùng PlayWin-Internal. Nhiều bản thì dùng bản ưu tiên cao nhất, bản khác báo lên Master.
   Không thấy thì job trả `needs_human`. Agent báo kết quả tìm khi nối Master và sau mỗi việc PlayWin: trang Agent hiện
-  "PlayWin 1.6.2.0 · đường dẫn", "Có N bản PlayWin" hoặc "Không thấy PlayWin"; trang Giao việc cảnh báo (không chặn).
-- Agent mở PlayWin kèm cổng debug Chromium **chỉ trên 127.0.0.1, cổng ngẫu nhiên**, và luôn đóng app khi xong việc
-  (thành công, thất bại hay chạy thử), nên cổng chỉ mở trong lúc chạy tác vụ.
+  "PlayWin 1.6.2.0 · đường dẫn" (mỗi bản một dòng, bản được dùng ở trên) hoặc "Không thấy PlayWin"; trang Giao việc cảnh báo (không chặn).
+- PlayWin listens on a random port on 127.0.0.1 while it runs. The agent finds it from the running process. Other programs on the same machine can also use this port. See `docs/07-app-sessions.md`.
 - Agent phải chạy trong phiên Windows đang đăng nhập (terminal trên desktop/RDP) để mở được cửa sổ app.
 
 ## Lịch hẹn
@@ -227,7 +248,7 @@ npm run pack:agent -- --master http://IP_KHAC:8080        # hoặc chỉ định
 
 - Gói chỉ có phần agent: `launcher/launcher.mjs` (bộ giám sát), `versions/<phiên bản>/agent` + `versions/<phiên bản>/node_modules` (`@opshub/shared`, `ws`, `playwright-core`), `current.json`, **`node/node.exe`** (chép từ Node đang chạy lệnh đóng gói, máy khách không cần cài Node), `Run-Agent.bat`, `HUONG-DAN.txt`, `agent.config.json`.
 - Lệnh tạo thêm **`release/opshub-agent-<phiên bản>.update`** (khoảng 3 MB, không kèm `node.exe`): bản cập nhật để tải lên Master, xem mục "Cập nhật agent".
-- `agent.config.json`: `masterUrl` (ghi lúc đóng gói), `dataDir` (mặc định `%LOCALAPPDATA%\OpsHub\agent`), tùy chọn `playwinExe`, `browserChannel`.
+- `agent.config.json`: `masterUrl` (ghi lúc đóng gói), `dataDir` (mặc định `%LOCALAPPDATA%\OpsHub\agent`), tùy chọn `playwinExe`, `speedwinExe`, `speedwinPublicExe`, `playwinPublicExe`, `browserChannel`.
 - Script chép theo danh sách cho phép và **từ chối đóng gói** nếu thấy `agent.json`, `state.json`, `agent.lock`, `.env`, `*.db`, thư mục `agent-data`/`data`. Tham số khác: `--out THƯ_MỤC`, `--data-dir ĐƯỜNG_DẪN`, `--no-node`, `--version x.y.z` (ghi đè phiên bản trong gói, không sửa `version.js` trong repo; dùng để thử), `--note "..."` (ghi chú bản phát hành, tối đa 500 ký tự, đi kèm file `.update`).
 - Dùng `--master http://localhost...` thì có cảnh báo (máy khác không nối được).
 

@@ -7,7 +7,7 @@ import { EXIT_UPDATE } from '@opshub/shared';
 import { applyMachineConfig, ensureEnrolled, loadConfig } from './start.js';
 import { createUpdater } from './updater.js';
 import { formatStatus, setWindowTitle } from './status.js';
-import { locatePlaywin } from './tasks/playwin-locate.js';
+import { locatePlaywin } from './tasks/playwin-app.js';
 import { locateBrowser } from './tasks/browser-locate.js';
 import { AGENT_VERSION } from './version.js';
 import { EXIT_CRASH, describeError, lastCrash, writeCrash } from './crash.js';
